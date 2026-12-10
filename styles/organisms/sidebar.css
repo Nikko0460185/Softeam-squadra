@@ -1,16 +1,16 @@
+/* Colonne Consultants : sur le fond de page (pas de fond blanc ni de filet). Le padding droit est
+   l'espace qui la sépare du cœur de page — il fait partie de la colonne, pour que le contenu (Gantt,
+   tableau, indicateurs) ne vienne jamais se coller dessous (retour utilisateur 2026-12-10). */
 #sidebar {
-  width: var(--sidebar-w);
-  min-width: var(--sidebar-w);
-  background: var(--surface);
-  border-right: 1px solid var(--border);
+  width: calc(var(--sidebar-w) + var(--spacing-xl));
+  min-width: calc(var(--sidebar-w) + var(--spacing-xl));
+  padding-right: var(--spacing-xl);
+  background: transparent;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 
-.sidebar-header { padding: 20px 16px 16px; border-bottom: 1px solid var(--border); }
-.logo { font-size:var(--text-xl); font-weight: 700; color: var(--accent); letter-spacing: .05em; }
-.logo span { color: var(--text-dim); font-weight: 400; font-size:var(--text-base); display: block; margin-top: 2px; }
 
 .sidebar-section { padding: 12px 16px 6px; }
 .sidebar-section-title {
@@ -29,6 +29,9 @@
 @media (max-width: 900px) {
   #sidebar {
     position: fixed; top: 0; left: 0; height: 100vh; z-index: 200;
+    /* En tiroir, la colonne passe par-dessus le contenu : elle reprend un fond opaque et perd
+       l'espace de séparation, inutile ici. */
+    background: var(--surface); padding-right: 0; width: var(--sidebar-w); min-width: var(--sidebar-w);
     transform: translateX(-100%); transition: transform .2s ease;
     box-shadow: 4px 0 24px rgba(0,0,0,.4);
     /* Un seul scroll pour tout le tiroir (plutôt que la liste de consultants qui scrolle

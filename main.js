@@ -378,37 +378,43 @@ function seedDemo() {
 
   const bnpOppId    = genId();
   const airbusOppId = genId();
+  // receivedAt (réception de la demande, date + heure) et heure des envois : de quoi illustrer
+  // l'indicateur de réactivité des Statistiques avec un cas par tranche (≤ 1 h 30, ≤ 4 h, > 4 h)
+  // et une demande en retard sans envoi (Orange, reçue il y a 6 h).
+  const sixHoursAgo = new Date(Date.now() - 6 * 3600000);
+  const localDT = dt => new Date(dt - dt.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   S.opportunites = [
-    { id: genId(),      client: 'Renault',     clientService: 'Digital Factory',   titre: 'Product Owner',        createdAt: d(y,m,-10),  status: 'ouvert', startDate: d(y,m+1,1), endDate: d(y,m+4,30), nature: '' },
-    { id: bnpOppId,     client: 'BNP Paribas', clientService: 'CIB Digital',       titre: 'RFP en cours',         createdAt: d(y,m,-15),  status: 'ouvert', startDate: d(y,m+7,1), endDate: d(y+1,m+2,28), nature: 'forfait', tjm: 750, fte: 5 },
-    { id: airbusOppId,  client: 'Airbus',      clientService: 'IT Infrastructure', titre: 'Poste conditionné budget', createdAt: d(y,m,-5), status: 'ouvert', startDate: d(y,m+2,1), endDate: d(y,m+11,30), nature: 'mission', tjm: 800, fte: 5 },
-    { id: oppWonId,     client: 'AXA',         clientService: 'Assurance Digital', titre: 'Architecte Data',      createdAt: d(y,m-2,5),  status: 'pourvu' },
-    { id: genId(),      client: 'Décathlon',   clientService: 'E-commerce',        titre: 'Lead Data Engineer',   createdAt: d(y,m-1,15), status: 'abandonne' },
+    { id: genId(),      client: 'Renault',     clientService: 'Digital Factory',   titre: 'Product Owner',        createdAt: d(y,m,-10),  receivedAt: d(y,m,-10) + 'T09:15', status: 'ouvert', startDate: d(y,m+1,1), endDate: d(y,m+4,30), nature: '' },
+    { id: bnpOppId,     client: 'BNP Paribas', clientService: 'CIB Digital',       titre: 'RFP en cours',         createdAt: d(y,m,-15),  receivedAt: d(y,m,-15) + 'T14:00', status: 'ouvert', startDate: d(y,m+7,1), endDate: d(y+1,m+2,28), nature: 'forfait', tjm: 750, fte: 5 },
+    { id: airbusOppId,  client: 'Airbus',      clientService: 'IT Infrastructure', titre: 'Poste conditionné budget', createdAt: d(y,m,-5), receivedAt: d(y,m,-5) + 'T16:30', status: 'ouvert', startDate: d(y,m+2,1), endDate: d(y,m+11,30), nature: 'mission', tjm: 800, fte: 5 },
+    { id: oppWonId,     client: 'AXA',         clientService: 'Assurance Digital', titre: 'Architecte Data',      createdAt: d(y,m-2,5),  receivedAt: d(y,m-2,5) + 'T08:45', status: 'pourvu' },
+    { id: genId(),      client: 'Décathlon',   clientService: 'E-commerce',        titre: 'Lead Data Engineer',   createdAt: d(y,m-1,15), receivedAt: d(y,m-1,15) + 'T11:00', status: 'abandonne' },
+    { id: genId(),      client: 'Orange',      clientService: 'Cloud & Infra',     titre: 'Scrum Master',         createdAt: todayStr(),  receivedAt: localDT(sixHoursAgo), status: 'ouvert', nature: 'mission' },
   ];
   S.candidatures = [
     {
       id: genId(), opportuniteId: S.opportunites[0].id, consultantId: ids[2], status: 'en_attente',
-      bookPushes: [{ id: genId(), date: d(y,m,-8) }],
+      bookPushes: [{ id: genId(), date: d(y,m,-10), time: '10:20' }],   // 1 h 05 : idéal
       soutenances: [{ id: genId(), date: d(y,m,-3), resultat: 'en_attente' }],
     },
     {
       id: genId(), opportuniteId: bnpOppId, consultantId: ids[0], status: 'en_attente',
-      bookPushes: [{ id: genId(), date: d(y,m,-14) }],
+      bookPushes: [{ id: genId(), date: d(y,m,-15), time: '17:10' }],   // 3 h 10 : dans l'objectif
       soutenances: [{ id: genId(), date: d(y,m,-6), resultat: 'en_attente' }],
     },
     {
       id: genId(), opportuniteId: airbusOppId, consultantId: ids[3], status: 'en_attente',
-      bookPushes: [{ id: genId(), date: d(y,m,-4) }],
+      bookPushes: [{ id: genId(), date: d(y,m,-4), time: '09:00' }],    // 16 h 30 : hors objectif
       soutenances: [],
     },
     {
       id: genId(), opportuniteId: oppWonId, consultantId: ids[1], status: 'gagnee', prestationId: axaPrestId,
-      bookPushes: [{ id: genId(), date: d(y,m-2,7) }],
+      bookPushes: [{ id: genId(), date: d(y,m-2,5), time: '10:00' }],   // 1 h 15 : idéal
       soutenances: [{ id: genId(), date: d(y,m-2,20), resultat: 'validee' }],
     },
     {
       id: genId(), opportuniteId: S.opportunites[4].id, consultantId: ids[2], status: 'perdue',
-      bookPushes: [{ id: genId(), date: d(y,m-1,17) }, { id: genId(), date: d(y,m-1,25) }],
+      bookPushes: [{ id: genId(), date: d(y,m-1,17), time: '09:30' }, { id: genId(), date: d(y,m-1,25), time: '14:00' }],
       soutenances: [{ id: genId(), date: d(y,m,-20), resultat: 'refusee' }],
     },
   ];
@@ -443,6 +449,29 @@ function decreaseTextScale() {
   if (textScaleIndex > 0) { textScaleIndex--; applyTextScale(); }
 }
 initTextScale();
+
+// ─── THÈME CLAIR / SOMBRE (espace utilisateur, menu « Mon compte ») ─────────────
+// Mécanisme canonique Softeam (ds-softeam-fondation §3.1) : sans attribut sur <html>, l'app suit
+// le réglage du système ; data-theme="light"/"dark" force un choix, qui l'emporte (styles/tokens.css
+// déclare les 2 cas). Persisté par navigateur (localStorage), comme la taille du texte ; appliqué
+// dès le <head> d'index.html pour éviter un flash au chargement.
+const mqDark = window.matchMedia('(prefers-color-scheme: dark)');
+function currentTheme() {
+  return document.documentElement.dataset.theme || (mqDark.matches ? 'dark' : 'light');
+}
+function applyThemeLabel() {
+  document.getElementById('btn-theme-toggle').textContent =
+    currentTheme() === 'dark' ? 'Passer en mode clair' : 'Passer en mode sombre';
+}
+function toggleTheme() {
+  const next = currentTheme() === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem('squadra_theme', next);
+  applyThemeLabel();
+}
+// Si aucun choix n'est forcé et que le système change de thème, le libellé suit.
+mqDark.addEventListener('change', applyThemeLabel);
+applyThemeLabel();
 
 // ─── INIT ─────────────────────────────────────────────────────────────────────
 load().then(() => {
@@ -509,27 +538,38 @@ function confirmProfile() {
     filterCommercial = null;
   }
   closeModal('profile-overlay');
-  const badge = document.getElementById('profile-badge-label');
-  if (currentProfile.type === 'manager') badge.textContent = 'Connecté : Manager';
-  else if (currentProfile.type === 'commercial') badge.textContent = `Connecté : ${S.commerciaux.find(c => c.id === currentProfile.id)?.name || ''}`;
-  else badge.textContent = `Connecté : ${S.consultants.find(c => c.id === val)?.name || ''}`;
+  // Titre du menu « Mon compte » = qui est connecté ; le bouton l'annonce aussi aux lecteurs
+  // d'écran (« Mon compte, {nom} », charte §15) — l'étiquette contient bien le texte visible.
+  let who;
+  if (currentProfile.type === 'manager') who = 'Manager';
+  else if (currentProfile.type === 'commercial') who = S.commerciaux.find(c => c.id === currentProfile.id)?.name || '';
+  else who = S.consultants.find(c => c.id === val)?.name || '';
+  document.getElementById('profile-badge-label').textContent = who;
+  document.querySelector('#user-menu .user-menu-summary').setAttribute('aria-label', `Mon compte, ${who}`);
   render();
 }
 
 // ─── SIDEBAR EN TIROIR (fenêtre étroite <900px) ─────────────────────────────
-// Sous 900px, la sidebar devient un tiroir superposé (voir styles/organisms/sidebar.css) et
-// regroupe aussi les 2 boutons "Ajouter..." de la topbar (déplacés ici, pas dupliqués : mêmes
-// éléments DOM relocalisés, pour garder onclick/id intacts et éviter toute désynchronisation).
+// Sous 900px, la colonne Consultants devient un tiroir superposé (voir styles/organisms/sidebar.css)
+// et regroupe aussi la navigation principale et les 2 boutons "Ajouter..." de la barre du haut
+// (déplacés ici, pas dupliqués : mêmes éléments DOM relocalisés, pour garder onclick/id intacts et
+// éviter toute désynchronisation — et rien n'est masqué, charte ds-softeam-structure §1.2).
 const mqNarrow = window.matchMedia('(max-width: 900px)');
 
 function relocateTopbarActions(e) {
   const narrow = e ? e.matches : mqNarrow.matches;
   const slot = document.getElementById('sidebar-actions');
   const anchor = document.getElementById('topbar-actions');
+  const nav = document.getElementById('main-nav');
   const btnOpp = document.getElementById('btn-add-opportunite');
   const btnPrest = document.getElementById('btn-add-prestation');
-  if (narrow) { slot.appendChild(btnOpp); slot.appendChild(btnPrest); }
-  else        { anchor.appendChild(btnOpp); anchor.appendChild(btnPrest); }
+  if (narrow) {
+    document.getElementById('sidebar-nav-slot').appendChild(nav);
+    slot.appendChild(btnOpp); slot.appendChild(btnPrest);
+  } else {
+    anchor.before(nav);
+    anchor.appendChild(btnOpp); anchor.appendChild(btnPrest);
+  }
 }
 mqNarrow.addEventListener('change', relocateTopbarActions);
 relocateTopbarActions();
@@ -592,7 +632,7 @@ function renderSidebar() {
   // Commercial n'en a pas besoin, un Consultant encore moins). Idem pour l'entrée "Gérer les
   // commerciaux" du menu "Connecté" (voir openCommerciauxManageModal()).
   document.getElementById('btn-add-consultant').style.display = isManager ? 'flex' : 'none';
-  document.getElementById('btn-manage-commerciaux').style.display = isManager ? '' : 'none';
+  document.getElementById('user-menu-admin').style.display = isManager ? '' : 'none'; // bouton + son séparateur
 
   if (!isConsultant) {
     // All
@@ -1200,8 +1240,11 @@ function renderListConsultants() {
       ? buildUnifiedTableHtml(items, 'Client / Service')
       : `<div style="padding:14px 16px;font-size:var(--text-base);color:var(--text-muted)">Aucune prestation ni opportunité${(filterStatus!=='all'||filterType!=='all')?' pour ce filtre':''}</div>`;
 
+    // En-tête teinté de la couleur du consultant (même teinte que son avatar, en plus léger : 14 en
+    // hexa ≈ 8 % d'opacité, contre 22 ≈ 13 % pour l'avatar, qui reste ainsi visible par-dessus) —
+    // relie visuellement la carte à son consultant (retour utilisateur 2026-12-10).
     card.innerHTML = `
-      <div class="list-card-header">
+      <div class="list-card-header" style="background:${color}14">
         <div class="avatar" style="background:${color}22;color:${color}">${initials(c.name)}</div>
         <div style="flex:1">
           <div style="font-size:var(--text-md);font-weight:600">${c.name}</div>
@@ -1653,6 +1696,348 @@ function buildEventsDiv(cons, today) {
 }
 
 // ─── STATS VIEW — orchestrateur ────────────────────────────────────────────────
+// ─── INDICATEURS SLA / KPI / XLA (Statistiques) ───────────────────────────────
+// Référentiel : INDICATEURS.md (une fiche par indicateur). Trois familles, chacune étiquetée :
+// SLA = engagement de service avec seuil ; KPI = performance suivie dans le temps ; XLA =
+// expérience, mesurée par les comportements (pas de notes : décision du 2026-12-10).
+// Décision documentée dans decisions/indicateurs-commerciaux/. Fenêtre : 12 derniers mois
+// glissants (indépendante du sélecteur "Échelle" : des taux calculés sur un seul trimestre
+// porteraient sur trop peu d'affaires). Réactivité = réception de la demande (opp.receivedAt) →
+// 1er envoi de CV/book, en heures CALENDAIRES (nuits et week-ends comptent : vendredi 17 h →
+// lundi 9 h = 64 h). Objectif < 4 h, idéal ≤ 1 h 30.
+const REACTIVITE_OBJECTIF_H  = 4;
+const REACTIVITE_IDEAL_H     = 1.5;
+const INTERCONTRAT_HORIZON_J = 90; // « 3 mois avant la date de sortie », une seule liste
+const INTERCONTRAT_TOLERANCE_PCT = 3; // SLA intercontrat : objectif 0, tolérance ≤ 3 % par année civile
+
+// Date locale 'YYYY-MM-DD' (toISOString() décalerait d'un jour à minuit en heure de Paris).
+function localDateStr(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+// Jours → mois, 1 décimale à la française : 98 → "3,2 mois"
+function fmtMois(days) { return (days / 30.44).toFixed(1).replace('.', ',') + ' mois'; }
+
+function pushDateTime(p) { return p.time ? new Date(`${p.date}T${p.time}`) : null; }
+
+// 1.5 → "1 h 30" ; 0.5 → "30 min" ; 64 → "2 j 16 h" (au-delà de 48 h, les jours se lisent mieux)
+function fmtHeures(h) {
+  const totalMin = Math.round(h * 60);
+  if (totalMin < 60) return `${totalMin} min`;
+  const hh = Math.floor(totalMin / 60), mm = totalMin % 60;
+  if (hh < 48) return mm ? `${hh} h ${String(mm).padStart(2, '0')}` : `${hh} h`;
+  return `${Math.floor(hh / 24)} j ${hh % 24} h`;
+}
+
+function buildIndicateurs(cons, commercial) {
+  const now   = new Date();
+  const since = new Date(now); since.setFullYear(since.getFullYear() - 1);
+  const pct   = (a, b) => b ? Math.round(a / b * 100) : null;
+  const fmtPct = v => v === null ? '—' : v + ' %';
+
+  // Périmètre : mêmes filtres que le reste des Statistiques (consultant sélectionné, portefeuille
+  // du commercial connecté). Date de référence = réception si connue, sinon date de saisie.
+  const refDate = o => o.receivedAt ? new Date(o.receivedAt) : new Date(o.createdAt + 'T00:00:00');
+  const opps = S.opportunites.filter(o =>
+    o.createdAt &&
+    (!filterCons || S.candidatures.some(cd => cd.opportuniteId === o.id && cd.consultantId === filterCons)) &&
+    (!commercial || commercialOwnsClient(commercial, o.client)) &&
+    refDate(o) >= since && refDate(o) <= now);
+
+  const rows = opps.map(o => {
+    const cands  = S.candidatures.filter(c => c.opportuniteId === o.id);
+    const pushes = cands.flatMap(c => c.bookPushes || []);
+    const timed  = pushes.map(pushDateTime).filter(Boolean).sort((a, b) => a - b);
+    return {
+      o, cands, hasPush: pushes.length > 0,
+      allTimed: pushes.length > 0 && timed.length === pushes.length,
+      firstPush: timed[0] || null,
+      hasSout: cands.some(c => (c.soutenances || []).length > 0),
+    };
+  });
+
+  // ── Réactivité : seules les demandes avec heure de réception ET heures d'envoi sont mesurées ;
+  // les autres sont comptées à part (jamais de valeur inventée).
+  const delays = [];
+  let noReception = 0, noPushTime = 0;
+  rows.forEach(r => {
+    if (!r.hasPush) return;
+    if (!r.o.receivedAt) { noReception++; return; }
+    if (!r.allTimed) { noPushTime++; return; }
+    const h = (r.firstPush - new Date(r.o.receivedAt)) / 3600000;
+    if (h >= 0) delays.push(h);
+  });
+  const nIdeal = delays.filter(h => h <= REACTIVITE_IDEAL_H).length;
+  const nObj   = delays.filter(h => h > REACTIVITE_IDEAL_H && h <= REACTIVITE_OBJECTIF_H).length;
+  const nLate  = delays.filter(h => h > REACTIVITE_OBJECTIF_H).length;
+  const sorted = delays.slice().sort((a, b) => a - b);
+  const median = sorted.length ? (sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2) : null;
+  const okPct  = pct(nIdeal + nObj, delays.length);
+
+  // Alerte : demandes ouvertes, reçues depuis plus de 4 h, sans aucun envoi.
+  const late = rows
+    .filter(r => r.o.status === 'ouvert' && r.o.receivedAt && !r.hasPush)
+    .map(r => ({ o: r.o, h: (now - new Date(r.o.receivedAt)) / 3600000 }))
+    .filter(x => x.h > REACTIVITE_OBJECTIF_H)
+    .sort((a, b) => b.h - a.h);
+
+  const seg = (n, color, label) => n ? `<span style="width:${pct(n, delays.length)}%;background:${color}" title="${label} : ${n}"></span>` : '';
+  const reactiviteBody = delays.length ? `
+      <div class="stat-value">${fmtPct(okPct)}</div>
+      <div class="stat-sub">dans l'objectif (≤ 4 h) · délai médian ${fmtHeures(median)}</div>
+      <div class="perf-stack" aria-hidden="true">${seg(nIdeal, 'var(--green)', '≤ 1 h 30')}${seg(nObj, 'var(--blue)', '1 h 30 à 4 h')}${seg(nLate, 'var(--red)', 'plus de 4 h')}</div>
+      <ul class="perf-legend">
+        <li><span class="perf-dot" style="background:var(--green)"></span>Idéal, ≤ 1 h 30 : <strong>${nIdeal}</strong> (${fmtPct(pct(nIdeal, delays.length))})</li>
+        <li><span class="perf-dot" style="background:var(--blue)"></span>Objectif, 1 h 30 à 4 h : <strong>${nObj}</strong> (${fmtPct(pct(nObj, delays.length))})</li>
+        <li><span class="perf-dot" style="background:var(--red)"></span>Hors objectif, > 4 h : <strong>${nLate}</strong> (${fmtPct(pct(nLate, delays.length))})</li>
+      </ul>`
+    : `<div class="stat-sub">Pas encore de demande mesurable : renseignez « Demande reçue le » sur l'opportunité et l'heure de chaque envoi de CV/book.</div>`;
+  const excluded = [
+    noReception ? `${noReception} sans heure de réception` : '',
+    noPushTime  ? `${noPushTime} sans heure d'envoi` : '',
+  ].filter(Boolean).join(', ');
+  const lateList = late.length
+    ? `<ul class="perf-list">${late.map(x => `
+        <li class="perf-list-row">
+          <span class="perf-list-main">${x.o.client}${x.o.titre ? ' · ' + x.o.titre : ''}</span>
+          <span class="perf-muted">reçue il y a ${fmtHeures(x.h)}</span>
+          <span class="status-pill pill-cand-perdue">Aucun envoi</span>
+        </li>`).join('')}</ul>`
+    : `<div class="stat-sub">Aucune demande ouverte sans envoi au-delà de 4 h.</div>`;
+
+  // ── Entonnoir de conversion
+  const nDem  = rows.length;
+  const nPush = rows.filter(r => r.hasPush).length;
+  const nSout = rows.filter(r => r.hasSout).length;
+  const nWon  = rows.filter(r => r.o.status === 'pourvu').length;
+  const nLost = rows.filter(r => r.o.status === 'abandonne').length;
+  const souts = rows.flatMap(r => r.cands.flatMap(c => c.soutenances || []));
+  const nVal  = souts.filter(s => s.resultat === 'validee').length;
+  const nRef  = souts.filter(s => s.resultat === 'refusee').length;
+  const step = (label, n, prev, prevLabel) => `
+      <div class="perf-funnel-row">
+        <span>${label}</span>
+        <span class="perf-funnel-track"><span class="perf-funnel-bar" style="width:${nDem ? pct(n, nDem) : 0}%"></span></span>
+        <span><strong>${n}</strong>${prev !== null ? ` <span class="perf-muted">(${fmtPct(pct(n, prev))} ${prevLabel})</span>` : ''}</span>
+      </div>`;
+  const funnelBody = nDem ? `
+      ${step('Demandes reçues', nDem, null)}
+      ${step('CV/book envoyé', nPush, nDem, 'des demandes')}
+      ${step('Soutenance', nSout, nPush, 'des envois')}
+      ${step('Gagnées', nWon, nSout, 'des soutenances')}
+      <div class="stat-sub">Réussite en soutenance : <strong>${fmtPct(pct(nVal, nVal + nRef))}</strong> (${nVal} validée${nVal > 1 ? 's' : ''} sur ${nVal + nRef} avec résultat)<br>
+      Taux de gain : <strong>${fmtPct(pct(nWon, nWon + nLost))}</strong> (${nWon} gagnée${nWon > 1 ? 's' : ''} sur ${nWon + nLost} affaire${nWon + nLost > 1 ? 's' : ''} close${nWon + nLost > 1 ? 's' : ''})</div>`
+    : `<div class="stat-sub">Aucune demande sur les 12 derniers mois.</div>`;
+
+  // ── Intercontrat à venir : mission en cours qui se termine dans les 3 mois. Couvert = une autre
+  // mission prend le relais ; en cours de placement = une candidature est en attente ; sinon sans
+  // solution. Un consultant qui quitte l'entreprise avant ou à cette date n'est pas concerné.
+  const today   = todayStr();
+  const horizon = new Date(today + 'T00:00:00'); horizon.setDate(horizon.getDate() + INTERCONTRAT_HORIZON_J);
+  const ic = cons.map(c => {
+    const prests  = S.prestations.filter(p => p.consultantId === c.id);
+    const current = prests.filter(p => p.startDate <= today && effectiveEnd(p) >= today);
+    if (!current.length) return null;
+    const end = current.map(effectiveEnd).sort().pop();
+    if (new Date(end + 'T00:00:00') > horizon) return null;
+    if (c.dateSortie && c.dateSortie <= end) return null;
+    const covered = prests.some(p => !current.includes(p) && effectiveEnd(p) > end);
+    const placing = S.candidatures.some(cd => cd.consultantId === c.id && cd.status === 'en_attente');
+    const days = Math.round((new Date(end + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+    return { c, end, days, state: covered ? 'couvert' : placing ? 'placement' : 'sans' };
+  }).filter(Boolean).sort((a, b) => a.end.localeCompare(b.end));
+  const stateTag = { couvert: ['pill-cand-gagnee', 'Couvert'], placement: ['pill-cand-en_attente', 'En cours de placement'], sans: ['pill-cand-perdue', 'Sans solution'] };
+  const icBody = ic.length
+    ? `<ul class="perf-list">${ic.map(x => `
+        <li class="perf-list-row">
+          <span class="perf-list-main">${x.c.name}</span>
+          <span class="perf-muted">fin le ${fmtD(x.end)} · dans ${x.days} j</span>
+          <span class="status-pill ${stateTag[x.state][0]}">${stateTag[x.state][1]}</span>
+        </li>`).join('')}</ul>`
+    : `<div class="stat-sub">Aucune fin de mission dans les 3 mois.</div>`;
+
+  // Missions dans le périmètre (mêmes filtres que le reste des Statistiques)
+  const prestScope = p => cons.some(c => c.id === p.consultantId) && (!commercial || commercialOwnsClient(commercial, p.client));
+  const billable   = p => (p.nature || 'mission') !== 'projet_interne';
+  const sinceStr   = localDateStr(since);
+  const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
+  const avgOf = arr => arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : null;
+  // Liste classée avec barre proportionnelle au plus grand ; le nombre est toujours écrit en clair.
+  const rankList = (items, unit) => {
+    const max = Math.max(1, ...items.map(x => x.n));
+    return items.map(x => `
+      <div class="perf-funnel-row">
+        <span>${x.label}</span>
+        <span class="perf-funnel-track"><span class="perf-funnel-bar" style="width:${Math.round(x.n / max * 100)}%"></span></span>
+        <span><strong>${x.n}</strong> ${unit}${x.sub ? ` <span class="perf-muted">${x.sub}</span>` : ''}</span>
+      </div>`).join('');
+  };
+
+  // ── SLA Intercontrat (année civile en cours) : jours ouvrés sans mission FACTURÉE (mission ou
+  // forfait, hors pause client) ÷ jours ouvrés de présence dans l'effectif, absences retirées
+  // (une demi-journée d'absence retire une demi-journée). Projet interne = intercontrat (non
+  // facturé, décidé le 2026-12-10). Sert aussi à l'XLA « Intercontrat vécu » plus bas.
+  const yearStart = new Date(now.getFullYear(), 0, 1);
+  const icByCons = cons.map(c => {
+    const prests = S.prestations.filter(p => p.consultantId === c.id && billable(p));
+    const d = new Date(yearStart);
+    if (c.dateEntree && new Date(c.dateEntree + 'T00:00:00') > d) d.setTime(new Date(c.dateEntree + 'T00:00:00').getTime());
+    const last = c.dateSortie && new Date(c.dateSortie + 'T00:00:00') < now ? new Date(c.dateSortie + 'T00:00:00') : now;
+    let avail = 0, idle = 0;
+    while (d <= last) {
+      const wd = d.getDay();
+      if (wd !== 0 && wd !== 6) {
+        const dStr = localDateStr(d);
+        const a = 1 - absenceFraction(c, dStr);
+        if (a > 0) {
+          avail += a;
+          if (!prests.some(p => p.startDate <= dStr && effectiveEnd(p) >= dStr && !activePause(p, dStr))) idle += a;
+        }
+      }
+      d.setDate(d.getDate() + 1);
+    }
+    return { c, avail, idle };
+  });
+  const icAvail = icByCons.reduce((s, x) => s + x.avail, 0);
+  const icIdle  = icByCons.reduce((s, x) => s + x.idle, 0);
+  const icRate  = icAvail ? icIdle / icAvail * 100 : null;
+  const icState = icRate === null ? null : icRate === 0 ? ['pill-cand-gagnee', 'Objectif atteint']
+    : icRate <= INTERCONTRAT_TOLERANCE_PCT ? ['pill-cand-en_attente', 'Dans la tolérance'] : ['pill-cand-perdue', 'Hors tolérance'];
+  const icRateBody = icRate === null
+    ? `<div class="stat-sub">Aucun consultant dans l'effectif cette année.</div>`
+    : `<div class="stat-value">${icRate.toFixed(1).replace('.', ',')} %</div>
+       <div class="stat-sub"><span class="status-pill ${icState[0]}">${icState[1]}</span></div>
+       <div class="stat-sub">${Math.round(icIdle)} j d'intercontrat sur ${Math.round(icAvail)} j ouvrés de présence.<br>Objectif 0, tolérance ≤ ${INTERCONTRAT_TOLERANCE_PCT} %. Projets internes et pauses client comptés en intercontrat.</div>`;
+
+  // ── KPI Opportunités : 12 derniers mois, mois par mois (pics de demande) + total par année
+  const inScopeOpp = o => o.createdAt &&
+    (!filterCons || S.candidatures.some(cd => cd.opportuniteId === o.id && cd.consultantId === filterCons)) &&
+    (!commercial || commercialOwnsClient(commercial, o.client));
+  const scopedOpps = S.opportunites.filter(inScopeOpp);
+  const months = [];
+  for (let i = 11; i >= 0; i--) { const m = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ y: m.getFullYear(), m: m.getMonth(), n: 0 }); }
+  scopedOpps.forEach(o => { const r = refDate(o); const mm = months.find(x => x.y === r.getFullYear() && x.m === r.getMonth()); if (mm) mm.n++; });
+  const maxMonth = Math.max(0, ...months.map(x => x.n));
+  const peak = months.filter(x => x.n === maxMonth && maxMonth > 0);
+  const monthName = x => new Date(x.y, x.m, 1).toLocaleDateString('fr-FR', { month: 'short' });
+  const byYear = y => scopedOpps.filter(o => refDate(o).getFullYear() === y).length;
+  const nOpen = scopedOpps.filter(o => o.status === 'ouvert').length;
+  const oppChart = `
+      <div class="perf-bars" role="img" aria-label="Opportunités par mois sur 12 mois : ${months.map(x => monthName(x) + ' ' + x.n).join(', ')}">
+        ${months.map(x => `
+          <div class="perf-bar-col${x.n === maxMonth && maxMonth > 0 ? ' is-peak' : ''}">
+            <span class="perf-bar-value">${x.n}</span>
+            <span class="perf-bar" style="height:${maxMonth ? (x.n / maxMonth * 6).toFixed(2) : 0}rem"></span>
+            <span class="perf-bar-label">${monthName(x)}</span>
+          </div>`).join('')}
+      </div>
+      <div class="stat-sub">${peak.length ? `Pic : ${peak.map(monthName).join(', ')} (${maxMonth} demande${maxMonth > 1 ? 's' : ''}). ` : ''}${now.getFullYear()} : ${byYear(now.getFullYear())} · ${now.getFullYear() - 1} : ${byYear(now.getFullYear() - 1)} · ${nOpen} ouverte${nOpen > 1 ? 's' : ''} aujourd'hui.</div>`;
+
+  // ── KPI Commerciaux les plus actifs : nombre d'opportunités sur 12 mois (commercial attaché,
+  // sinon propriétaire du portefeuille client, sinon « Non attribué »)
+  const commercialOf = o => S.commerciaux.find(c => c.id === o.commercialId)?.name
+    || S.commerciaux.find(c => commercialOwnsClient(c, o.client))?.name || 'Non attribué';
+  const countBy = (arr, keyFn) => { const m = new Map(); arr.forEach(x => { const k = keyFn(x); m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n); };
+  const commerciauxRank = countBy(opps, commercialOf);
+
+  // ── KPI Clients les plus actifs : demandes + missions démarrées sur 12 mois (top 5)
+  const prestsWindow = S.prestations.filter(p => prestScope(p) && p.startDate >= sinceStr && p.startDate <= today);
+  const clientsMap = new Map();
+  opps.forEach(o => { const k = o.client; const v = clientsMap.get(k) || { d: 0, m: 0 }; v.d++; clientsMap.set(k, v); });
+  prestsWindow.forEach(p => { const k = p.client; const v = clientsMap.get(k) || { d: 0, m: 0 }; v.m++; clientsMap.set(k, v); });
+  const clientsRank = [...clientsMap.entries()]
+    .map(([label, v]) => ({ label, n: v.d + v.m, sub: `(${v.d} demande${v.d > 1 ? 's' : ''}, ${v.m} mission${v.m > 1 ? 's' : ''})` }))
+    .sort((a, b) => b.n - a.n).slice(0, 5);
+
+  // ── KPI Missions : en cours aujourd'hui + démarrées sur 12 mois
+  const enCours = S.prestations.filter(p => prestScope(p) && p.startDate <= today && effectiveEnd(p) >= today);
+  const missionsBody = `
+      <div class="stat-value">${enCours.length}</div>
+      <div class="stat-sub">en cours aujourd'hui (${enCours.filter(p => (p.nature || 'mission') === 'mission').length} mission${enCours.filter(p => (p.nature || 'mission') === 'mission').length > 1 ? 's' : ''}, ${enCours.filter(p => p.nature === 'forfait').length} forfait${enCours.filter(p => p.nature === 'forfait').length > 1 ? 's' : ''}, ${enCours.filter(p => p.nature === 'projet_interne').length} projet${enCours.filter(p => p.nature === 'projet_interne').length > 1 ? 's' : ''} interne${enCours.filter(p => p.nature === 'projet_interne').length > 1 ? 's' : ''})</div>
+      <div class="stat-sub">${prestsWindow.length} démarrée${prestsWindow.length > 1 ? 's' : ''} sur les 12 derniers mois.</div>`;
+
+  // ── KPI Durée moyenne : missions facturées terminées (toutes dates)
+  const done = S.prestations.filter(p => prestScope(p) && billable(p) && effectiveEnd(p) < today);
+  const renewed = p => (p.missionEvents || []).some(e => e.type === 'prolongation');
+  const dPrevue  = avgOf(done.map(p => daysBetween(p.startDate, p.endDate)));
+  const dReelle  = avgOf(done.map(p => daysBetween(p.startDate, effectiveEnd(p))));
+  const dRenew   = avgOf(done.filter(renewed).map(p => daysBetween(p.startDate, effectiveEnd(p))));
+  const dNoRenew = avgOf(done.filter(p => !renewed(p)).map(p => daysBetween(p.startDate, effectiveEnd(p))));
+  const dureeBody = done.length ? `
+      <ul class="perf-legend">
+        <li>Prévue au départ : <strong>${fmtMois(dPrevue)}</strong></li>
+        <li>Réelle (renouvellements et sorties compris) : <strong>${fmtMois(dReelle)}</strong></li>
+        <li>Missions renouvelées : <strong>${dRenew === null ? '—' : fmtMois(dRenew)}</strong></li>
+        <li>Jamais renouvelées : <strong>${dNoRenew === null ? '—' : fmtMois(dNoRenew)}</strong></li>
+      </ul>
+      <div class="stat-forecast">Sur ${done.length} mission${done.length > 1 ? 's' : ''} facturée${done.length > 1 ? 's' : ''} terminée${done.length > 1 ? 's' : ''}.</div>`
+    : `<div class="stat-sub">Aucune mission facturée terminée pour l'instant.</div>`;
+
+  // ── KPI Nature des profils : titres demandés (texte libre, regroupés sans tenir compte de la
+  // casse ni des espaces) + nature des demandes, sur 12 mois
+  const titres = new Map();
+  opps.forEach(o => { const t = (o.titre || '').trim(); const k = t.toLowerCase() || '—'; const v = titres.get(k) || { label: t || 'Sans titre', n: 0 }; v.n++; titres.set(k, v); });
+  const profilsRank = [...titres.values()].sort((a, b) => b.n - a.n).slice(0, 6);
+  const natures = countBy(opps, o => o.nature ? natureLabel(o.nature) : 'Non renseignée');
+  const profilsBody = opps.length ? `
+      ${rankList(profilsRank, '')}
+      <div class="stat-forecast">Nature : ${natures.map(x => `${x.label} ${x.n}`).join(' · ')}.<br>Titres en texte libre : « PO » et « Product Owner » comptent à part.</div>`
+    : `<div class="stat-sub">Aucune demande sur les 12 derniers mois.</div>`;
+
+  // ── XLA Renouvellement : missions facturées arrivées à leur fin initiale dans les 12 mois → part prolongée
+  const atTerm = S.prestations.filter(p => prestScope(p) && billable(p) && p.endDate >= sinceStr && p.endDate <= today);
+  const nRenewed = atTerm.filter(renewed).length;
+  // ── XLA Sortie anticipée : missions facturées terminées dans les 12 mois → part sortie anticipée
+  const endedWin = S.prestations.filter(p => prestScope(p) && billable(p) && effectiveEnd(p) >= sinceStr && effectiveEnd(p) <= today);
+  const nEarly = endedWin.filter(p => lastEndEvent(p)?.type === 'sortie_anticipee').length;
+  // ── XLA Clients récurrents : clients avec une demande sur 12 mois qui avaient déjà une demande
+  // ou une mission avant
+  const activeClients = [...new Set(opps.map(o => o.client))];
+  const known = c => scopedOpps.some(o => o.client === c && refDate(o) < since) || S.prestations.some(p => p.client === c && p.startDate < sinceStr);
+  const nRecurring = activeClients.filter(known).length;
+  // ── XLA Intercontrat vécu : jours d'intercontrat par consultant depuis le 1er janvier
+  const icLived = icByCons.filter(x => x.idle > 0).sort((a, b) => b.idle - a.idle);
+
+  const xlaRate = (n, total, what) => total ? `
+      <div class="stat-value">${pct(n, total)} %</div>
+      <div class="stat-sub">${n} sur ${total} ${what}</div>` : `<div class="stat-sub">Pas encore de donnée sur les 12 derniers mois.</div>`;
+
+  const tag = fam => `<span class="ind-tag ind-${fam.toLowerCase()}">${fam}</span>`;
+  const card = (fam, label, body) => `
+      <div class="stat-card">
+        <div class="stat-label-row"><span class="stat-label">${label}</span>${tag(fam)}</div>
+        ${body}
+      </div>`;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `
+    <div class="section-title">Engagements de service ${tag('SLA')}</div>
+    <div class="perf-grid">
+      ${card('SLA', 'Réactivité · réception → 1er envoi · 12 mois', reactiviteBody + (excluded ? `<div class="stat-forecast">Non mesurées : ${excluded}.</div>` : ''))}
+      ${card('SLA', 'Demandes en retard · aucun envoi après 4 h', lateList)}
+      ${card('SLA', `Taux d'intercontrat · ${now.getFullYear()}`, icRateBody)}
+      ${card('SLA', 'Intercontrat à venir · fin de mission dans les 3 mois', icBody)}
+    </div>
+    <div class="section-title">Performance ${tag('KPI')}</div>
+    <div class="perf-grid">
+      ${card('KPI', 'Opportunités par mois · 12 mois', oppChart)}
+      ${card('KPI', 'Commerciaux les plus actifs · opportunités sur 12 mois', commerciauxRank.length ? `<div class="perf-funnel">${rankList(commerciauxRank, 'opp.')}</div>` : `<div class="stat-sub">Aucune demande sur les 12 derniers mois.</div>`)}
+      ${card('KPI', 'Clients les plus actifs · 12 mois', clientsRank.length ? `<div class="perf-funnel">${rankList(clientsRank, '')}</div>` : `<div class="stat-sub">Aucune activité client sur les 12 derniers mois.</div>`)}
+      ${card('KPI', 'Missions', missionsBody)}
+      ${card('KPI', 'Durée moyenne des missions', dureeBody)}
+      ${card('KPI', 'Nature des profils demandés · 12 mois', `<div class="perf-funnel">${profilsBody}</div>`)}
+      ${card('KPI', 'Entonnoir de conversion · 12 mois', `<div class="perf-funnel">${funnelBody}</div>`)}
+    </div>
+    <div class="section-title">Expérience ${tag('XLA')}</div>
+    <div class="perf-grid">
+      ${card('XLA', 'Renouvellement · le client garde le consultant', xlaRate(nRenewed, atTerm.length, 'missions arrivées à leur fin prévue ont été prolongées'))}
+      ${card('XLA', 'Sortie anticipée · la mission s\'arrête avant terme', xlaRate(nEarly, endedWin.length, 'missions terminées l\'ont été avant terme'))}
+      ${card('XLA', 'Clients récurrents · le client revient', xlaRate(nRecurring, activeClients.length, 'clients actifs étaient déjà clients avant'))}
+      ${card('XLA', `Intercontrat vécu · par consultant, ${now.getFullYear()}`, icLived.length
+        ? `<div class="perf-funnel">${rankList(icLived.map(x => ({ label: x.c.name, n: Math.round(x.idle), sub: `(${(x.idle / x.avail * 100).toFixed(1).replace('.', ',')} %)` })), 'j')}</div>`
+        : `<div class="stat-sub">Aucun jour d'intercontrat depuis le 1er janvier.</div>`)}
+    </div>`;
+  return wrap;
+}
+
 function renderStats() {
   const root = document.getElementById('stats-view');
   const prevScrollTop = root.querySelector('.stats-scroll')?.scrollTop || 0;
@@ -1867,6 +2252,7 @@ function renderStats() {
 
   // ── Rendu ──────────────────────────────────────────────────────────────────
   scroll.appendChild(buildKpiStrip(kpiKd, kpiLabel, kpiWorkDays, kpiPrevKd, kpiNextKd, nextQLabel, allOpps, cons, chartMonths, chartRangeLabel, focusIdx));
+  scroll.appendChild(buildIndicateurs(cons, commercial));
 
   // Le sélecteur "Échelle" est placé juste ici, au-dessus des 5 sections qu'il pilote
   // (tableaux d'occupation/financier + les 3 graphiques ci-dessous) — les indicateurs et le
@@ -2467,7 +2853,11 @@ function navChartYear(delta) {
 // ─── VIEW SWITCH ──────────────────────────────────────────────────────────────
 function switchView(v) {
   currentView = v;
-  document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.view === v));
+  document.querySelectorAll('.nav-item').forEach(n => {
+    n.classList.toggle('active', n.dataset.view === v);
+    // aria-current : la vue active est annoncée aux lecteurs d'écran, pas seulement soulignée (charte §15)
+    if (n.dataset.view === v) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current');
+  });
   document.getElementById('gantt-container').style.display     = v==='gantt' ? 'flex' : 'none';
   document.getElementById('list-view-container').style.display = v==='list'  ? 'flex' : 'none';
   document.getElementById('stats-view').style.display           = v==='stats' ? 'flex' : 'none';
@@ -3179,7 +3569,7 @@ function deleteConsultant() {
 // book + soutenances par consultant candidat) → gagnée (bascule vers une prestation réelle,
 // gérée par la modale Prestation existante) ou perdue/abandonnée.
 function openOpportuniteModal(opp, prefillClient) {
-  clearFieldErrors(['of-client', 'of-start', 'of-end']);
+  clearFieldErrors(['of-client', 'of-start', 'of-end', 'of-received']);
   document.getElementById('opportunite-overlay').classList.add('open');
   const createdLine = document.getElementById('of-created-line');
   if (opp) {
@@ -3196,6 +3586,7 @@ function openOpportuniteModal(opp, prefillClient) {
     document.getElementById('of-fte').value     = opp.fte || '';
     document.getElementById('of-uo').value      = opp.limiteUOAn || '';
     document.getElementById('of-status').value  = opp.status || 'ouvert';
+    document.getElementById('of-received').value = opp.receivedAt || '';
     createdLine.hidden = !opp.createdAt;
     createdLine.textContent = opp.createdAt ? `Créée le ${fmtD(opp.createdAt)}` : '';
     modalCandidatures = S.candidatures.filter(c => c.opportuniteId === opp.id).map(c => ({...c}));
@@ -3213,6 +3604,7 @@ function openOpportuniteModal(opp, prefillClient) {
     document.getElementById('of-fte').value     = '';
     document.getElementById('of-uo').value      = '';
     document.getElementById('of-status').value  = 'ouvert';
+    document.getElementById('of-received').value = '';
     createdLine.hidden = true; // rien à afficher tant qu'elle n'a jamais été enregistrée
     modalCandidatures = [];
   }
@@ -3255,14 +3647,25 @@ function commitOpportuniteFromForm() {
   const limiteUOAn    = parseInt(document.getElementById('of-uo').value) || undefined;
   const status        = document.getElementById('of-status').value;
   const commercialId  = document.getElementById('of-commercial').value || undefined;
+  // Date + heure de réception de la demande client ('YYYY-MM-DDTHH:MM', heure locale) — distincte
+  // de createdAt (date de saisie). Obligatoire à la création seulement : les opportunités saisies
+  // avant ce champ restent modifiables sans (elles sont alors exclues de l'indicateur de réactivité).
+  const receivedAt    = document.getElementById('of-received').value || undefined;
 
-  clearFieldErrors(['of-client', 'of-start', 'of-end']);
+  clearFieldErrors(['of-client', 'of-start', 'of-end', 'of-received']);
   const missing = [];
   if (!client) missing.push('of-client');
+  if (!id && !receivedAt) missing.push('of-received');
   if (missing.length) {
     missing.forEach(id => markFieldInvalid(id, 'Ce champ est obligatoire.'));
     showToast('Merci de compléter les champs obligatoires en surbrillance', 'error');
     document.getElementById(missing[0]).focus();
+    return null;
+  }
+  if (receivedAt && new Date(receivedAt) > new Date()) {
+    markFieldInvalid('of-received', 'La date de réception ne peut pas être dans le futur.');
+    showToast('La date de réception ne peut pas être dans le futur', 'error');
+    document.getElementById('of-received').focus();
     return null;
   }
   if (startDate && endDate && endDate < startDate) {
@@ -3281,7 +3684,7 @@ function commitOpportuniteFromForm() {
   // les lignes sans consultant choisi (brouillon abandonné) sont ignorées.
   const kept = modalCandidatures.filter(c => c.consultantId);
 
-  const opp = { id: oppId, client, clientService, titre, startDate, endDate, nature, tjm, fte, limiteUOAn, createdAt, status, commercialId };
+  const opp = { id: oppId, client, clientService, titre, startDate, endDate, nature, tjm, fte, limiteUOAn, createdAt, receivedAt, status, commercialId };
   if (id) {
     const i = S.opportunites.findIndex(o => o.id === id);
     if (i >= 0) S.opportunites[i] = opp;
@@ -3368,7 +3771,7 @@ function renderOpportuniteCandidatures() {
 
     const pushRows = (cand.bookPushes||[]).map(p => `
       <div class="revision-item">
-        <span class="revision-date">${fmtD(p.date)}</span>
+        <span class="revision-date">${fmtD(p.date)}${p.time ? ' à ' + p.time : ''}</span>
         <button class="btn-icon" title="Supprimer" aria-label="Supprimer ce push de book" style="width:22px;height:22px;font-size:var(--text-sm);margin-left:auto" onclick="removeBookPushInModal('${cand.id}','${p.id}')">×</button>
       </div>`).join('') || `<div style="font-size:var(--text-sm);color:var(--text-muted);padding:4px 0">Aucun push.</div>`;
     const soutRows = (cand.soutenances||[]).map(s => {
@@ -3394,7 +3797,8 @@ function renderOpportuniteCandidatures() {
             <div class="form-label" style="font-size:var(--text-xs);margin-bottom:4px">Pushs de book/CV</div>
             <div class="revision-list">${pushRows}</div>
             <div class="add-revision-row">
-              <input type="date" class="form-input" id="push-date-${cand.id}" style="flex:1" />
+              <input type="date" class="form-input" id="push-date-${cand.id}" style="flex:1" aria-label="Date d'envoi du CV/book" />
+              <input type="time" class="form-input" id="push-time-${cand.id}" style="flex:1" aria-label="Heure d'envoi du CV/book" />
               <button class="btn-add-small" onclick="addBookPushInModal('${cand.id}')">+ Ajouter</button>
             </div>
           </div>
@@ -3442,12 +3846,17 @@ function removeCandidatureInModal(candId) {
 function addBookPushInModal(candId) {
   const cand = modalCandidatures.find(c => c.id === candId);
   const fieldId = `push-date-${candId}`;
-  clearFieldErrors([fieldId]);
+  const timeId  = `push-time-${candId}`;
+  clearFieldErrors([fieldId, timeId]);
   const date = document.getElementById(fieldId).value;
+  const time = document.getElementById(timeId).value;
   if (!date) { markFieldInvalid(fieldId); showToast('Saisissez une date', 'error'); document.getElementById(fieldId).focus(); return; }
+  // Heure obligatoire : l'indicateur de réactivité (réception → 1er envoi < 4 h) se mesure en
+  // heures. Les envois saisis avant ce champ n'ont pas d'heure (time absent) et restent valides.
+  if (!time) { markFieldInvalid(timeId); showToast('Saisissez l\'heure d\'envoi', 'error'); document.getElementById(timeId).focus(); return; }
   cand.bookPushes = cand.bookPushes || [];
-  cand.bookPushes.push({ id: genId(), date });
-  cand.bookPushes.sort((a,b) => a.date.localeCompare(b.date));
+  cand.bookPushes.push({ id: genId(), date, time });
+  cand.bookPushes.sort((a,b) => (a.date + (a.time||'')).localeCompare(b.date + (b.time||'')));
   renderOpportuniteCandidatures();
 }
 function removeBookPushInModal(candId, pushId) {

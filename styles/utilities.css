@@ -4,8 +4,17 @@
    (flèches sur les onglets Consultants/Clients, Tab...) invisible à l'usage même quand elle
    fonctionnait réellement, donnant l'impression qu'elle ne marche pas. */
 button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px;
+  outline: var(--focus-ring-width) solid var(--primary); outline-offset: var(--focus-ring-offset);
 }
+
+/* Lien d'évitement (ds-softeam-structure §8.5) : hors écran, apparaît au focus clavier. */
+.skip-link {
+  position: absolute; top: -100%; left: var(--spacing-lg); z-index: 300;
+  padding: var(--spacing-sm) var(--spacing-lg); background: var(--surface-background); color: var(--text);
+  font-family: var(--font-heading); font-weight: 600; text-decoration: underline;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+.skip-link:focus { top: 0; }
 
 #toast {
   position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
@@ -34,12 +43,12 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
 
 .chart-tooltip {
   position: fixed; z-index: 300; transform: translate(-50%, -100%);
-  background: var(--surface2); border: 1px solid var(--border);
-  border-radius: var(--radius); padding: 8px 12px; font-size:var(--text-sm);
-  color: var(--text-dim); line-height: 1.5; max-width: 220px;
-  box-shadow: 0 4px 16px rgba(0,0,0,.35);
+  background: var(--tooltip-bg); border: none;
+  border-radius: var(--radius-md); padding: 8px 12px; font-size:var(--text-sm);
+  color: var(--tooltip-text); line-height: 1.5; max-width: 220px;
+  box-shadow: var(--shadow-sm);
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: opacity .12s ease;
 }
 .chart-tooltip.visible { opacity: 1; visibility: visible; }
-.chart-tooltip strong { display: block; color: var(--text); font-weight: 600; margin-bottom: 2px; }
+.chart-tooltip strong { display: block; color: inherit; font-weight: 600; margin-bottom: 2px; }

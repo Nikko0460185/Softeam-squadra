@@ -73,9 +73,29 @@
   --focus-ring-width: 0.125rem;
   --focus-ring-offset: 0.125rem;
   --disabled-opacity: 0.6;
+  --border-width: 1px;
+  --border-width-strong: 2px;
+  --duration-fast: 150ms;
+  --control-min-height: 2.5rem;
+
+  /* Composants (ds-softeam-components) */
+  --btn-text: #ffffff;
+  --btn-secondary: #5e5e5e;  --btn-secondary-hover: #393939; --btn-secondary-outline: #5e5e5e;
+  --btn-success: #127e7e;    --btn-success-hover: #165858;   --btn-success-outline: #127e7e;
+  --btn-danger: #d4393a;     --btn-danger-hover: #9b2324;    --btn-danger-outline: #d4393a;
+  --field-bg: #ffffff; --field-bg-disabled: #e0e0e0; --field-border: #808080; --field-border-hover: #5e5e5e;
+  --field-border-focus: #0000ff; --field-border-invalid: #d4393a;
+  --field-text: #484848; --field-placeholder: #636363;
+  --field-label: var(--text); --field-description: var(--text-muted);
+  --field-error: var(--field-border-invalid); --field-required: var(--field-border-invalid);
+  --tag-info-bg: #ccccff; --tag-success-bg: #a6e8e8; --tag-warning-bg: #ffff80;
+  --tag-danger-bg: #ffc7c8; --tag-secondary-bg: #c9c9c9; --tag-text: #2d2d2d;
+  --tooltip-bg: #2d2d2d; --tooltip-text: #ffffff;
 
   /* ── Anciens noms SQUADRA → tokens Softeam ── */
-  --bg: var(--surface-50);
+  /* Fond de page clair = surface-100 (#f2f2f2), choix utilisateur du 2026-12-10 : les cartes
+     blanches (--surface) s'en détachent mieux qu'avec surface-50, trop proche du blanc. */
+  --bg: var(--surface-100);
   --surface: var(--card-bg);
   --surface2: var(--surface-100);
   --surface3: var(--surface-subtle);
@@ -186,6 +206,16 @@
     --purple: #c9a0ff;
     --purple-soft: rgba(201,160,255,.15);
     --neutral-soft: rgba(120,120,160,.2);
+
+    --btn-secondary: #404060;  --btn-secondary-hover: #58587a; --btn-secondary-outline: #a8a8c0;
+    --btn-success: #156d6d;    --btn-success-hover: #165858;   --btn-success-outline: #3dc0c0;
+    --btn-danger: #bc2a2b;     --btn-danger-hover: #9b2324;    --btn-danger-outline: #ff7c7d;
+    --field-bg: #1a1a30; --field-bg-disabled: #222240; --field-border: #7878a0; --field-border-hover: #a8a8c0;
+    --field-border-focus: #8080ff; --field-border-invalid: #ff7c7d;
+    --field-text: #e6e6f0; --field-placeholder: #9898b8;
+    --tag-info-bg: #3333aa; --tag-success-bg: #156d6d; --tag-warning-bg: #4d4d00;
+    --tag-danger-bg: #9b2324; --tag-secondary-bg: #404060; --tag-text: #e6e6f0;
+    --tooltip-bg: #e6e6f0; --tooltip-text: #121220;
   }
 }
 
@@ -236,4 +266,14 @@
   --purple: #c9a0ff;
   --purple-soft: rgba(201,160,255,.15);
   --neutral-soft: rgba(120,120,160,.2);
+
+  --btn-secondary: #404060;  --btn-secondary-hover: #58587a; --btn-secondary-outline: #a8a8c0;
+  --btn-success: #156d6d;    --btn-success-hover: #165858;   --btn-success-outline: #3dc0c0;
+  --btn-danger: #bc2a2b;     --btn-danger-hover: #9b2324;    --btn-danger-outline: #ff7c7d;
+  --field-bg: #1a1a30; --field-bg-disabled: #222240; --field-border: #7878a0; --field-border-hover: #a8a8c0;
+  --field-border-focus: #8080ff; --field-border-invalid: #ff7c7d;
+  --field-text: #e6e6f0; --field-placeholder: #9898b8;
+  --tag-info-bg: #3333aa; --tag-success-bg: #156d6d; --tag-warning-bg: #4d4d00;
+  --tag-danger-bg: #9b2324; --tag-secondary-bg: #404060; --tag-text: #e6e6f0;
+  --tooltip-bg: #e6e6f0; --tooltip-text: #121220;
 }

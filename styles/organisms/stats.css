@@ -1,11 +1,11 @@
 #stats-view { flex: 1; display: none; flex-direction: column; overflow: hidden; }
 
 .stats-toolbar {
-  padding: 10px 20px; border-bottom: 1px solid var(--border);
-  background: var(--surface); display: flex; align-items: center;
+  padding: 0 var(--spacing-xl) var(--spacing-sm) 0; /* sur le fond de page, comme .legend (topbar.css) */
+  background: transparent; display: flex; align-items: center;
   gap: 8px; flex-shrink: 0; flex-wrap: wrap;
 }
-.stats-scroll { flex: 1; overflow-y: auto; padding: 16px 20px; }
+.stats-scroll { flex: 1; overflow-y: auto; padding: var(--spacing-sm) var(--spacing-xl) var(--spacing-xl) 0; }
 
 .chart-container {
   background: var(--surface); border: 1px solid var(--border);
@@ -34,6 +34,54 @@
 .section-title {
   font-size:var(--text-lg); font-weight: 600; margin: 32px 0 8px;
 }
+
+/* ── Performance commerciale (main.js buildCommercialPerformance()) ─────────────
+   Grille fluide (ds-softeam-structure §3.1) : les cartes se réorganisent seules selon la place,
+   sans breakpoint. Les couleurs de la barre de réactivité sont toujours doublées d'un libellé
+   chiffré (légende) — la couleur ne porte jamais seule l'information. */
+.perf-window { font-family: var(--font-body); font-size: var(--text-sm); font-weight: 400; color: var(--text-muted); margin-left: var(--spacing-sm); }
+.perf-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr));
+  gap: var(--spacing-lg); margin-bottom: var(--spacing-xl);
+}
+.perf-stack { display: flex; height: 0.75rem; border-radius: var(--radius-full); overflow: hidden; background: var(--surface2); margin: var(--spacing-md) 0; }
+.perf-stack span { display: block; height: 100%; }
+.perf-legend { list-style: none; display: flex; flex-direction: column; gap: var(--spacing-xs); font-size: var(--text-sm); }
+.perf-legend li { display: flex; align-items: center; gap: var(--spacing-sm); }
+.perf-dot { width: 0.75rem; height: 0.75rem; border-radius: var(--radius-sm); flex-shrink: 0; }
+.perf-funnel { display: flex; flex-direction: column; gap: var(--spacing-sm); }
+.perf-funnel-row { display: grid; grid-template-columns: minmax(8rem, 1fr) 2fr minmax(9rem, auto); gap: var(--spacing-sm); align-items: center; font-size: var(--text-sm); }
+.perf-funnel-track { display: block; height: 0.75rem; background: var(--surface2); border-radius: var(--radius-sm); overflow: hidden; }
+.perf-funnel-bar { display: block; height: 100%; background: var(--primary); }
+.perf-list { list-style: none; display: flex; flex-direction: column; }
+.perf-list-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-sm) var(--spacing-md);
+  padding: var(--spacing-sm) 0; border-bottom: var(--border-width) solid var(--border); font-size: var(--text-sm);
+}
+.perf-list-row:last-child { border-bottom: none; }
+.perf-list-main { flex: 1; min-width: 10rem; font-weight: 600; }
+.perf-muted { color: var(--text-muted); }
+
+/* Étiquette de famille d'indicateur (référentiel INDICATEURS.md) : le sigle écrit en clair porte
+   l'information, le fond (tokens tag de la charte) ne fait que la renforcer. */
+.ind-tag {
+  display: inline-flex; align-items: center; padding: 0.125rem var(--spacing-sm); border-radius: var(--radius-md);
+  font-family: var(--font-heading); font-size: var(--text-xs); font-weight: 600; color: var(--tag-text);
+  vertical-align: middle; flex-shrink: 0;
+}
+.ind-sla { background: var(--tag-info-bg); }
+.ind-kpi { background: var(--tag-secondary-bg); }
+.ind-xla { background: var(--tag-success-bg); }
+.section-title .ind-tag { margin-left: var(--spacing-sm); }
+
+/* Graphique « Opportunités par mois » : une colonne par mois, valeur écrite au-dessus de chaque
+   barre ; le mois de pic est renforcé (couleur + rappel en texte sous le graphique). */
+.perf-bars { display: flex; align-items: stretch; gap: var(--spacing-xs); height: 9rem; margin: var(--spacing-sm) 0; }
+.perf-bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: var(--spacing-xs); }
+.perf-bar { display: block; width: 100%; max-width: 2rem; min-height: 2px; background: var(--primary); opacity: .55; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.perf-bar-col.is-peak .perf-bar { opacity: 1; }
+.perf-bar-value { font-size: var(--text-xs); font-weight: 600; }
+.perf-bar-label { font-size: var(--text-xs); color: var(--text-muted); }
 
 .occ-table { width: 100%; border-collapse: collapse; font-size:var(--text-sm); }
 .occ-table th {

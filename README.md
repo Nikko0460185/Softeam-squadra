@@ -128,6 +128,7 @@ Tableau des besoins client détectés (pipeline avant mission), indépendants de
 | `clientService` | string | Service/pôle chez le client (optionnel). |
 | `titre` | string | Intitulé du poste/besoin (optionnel). |
 | `createdAt` | string (`YYYY-MM-DD`) | Date de création, réglée automatiquement une seule fois — jamais modifiable ensuite, y compris en édition. |
+| `receivedAt` | string (`YYYY-MM-DDTHH:MM`, heure locale) | Date et heure de **réception** de la demande client — distincte de `createdAt` (date de saisie dans SQUADRA). Obligatoire à la création ; absente des opportunités saisies avant l'ajout de ce champ. Point de départ de l'indicateur de réactivité des Statistiques (réception → 1er envoi de CV/book, objectif < 4 h calendaires, idéal ≤ 1 h 30 — voir `decisions/indicateurs-commerciaux/`). |
 | `startDate` / `endDate` | string (`YYYY-MM-DD`) | Dates de mission prévisionnelles (optionnelles, indépendantes l'une de l'autre). Si les deux sont renseignées : reprises automatiquement dans la prestation si une candidature est gagnée, et utilisées pour tracer une barre "pipeline" dans le Gantt et dans le graphique "CA en négociation" des Statistiques, tant que le besoin reste `ouvert`. |
 | `nature` | string | `mission` (régie), `forfait` ou `projet_interne` (optionnel — pas toujours connue dès la détection). |
 | `tjm` | number | TJM estimé, en €/jour (optionnel). Avec `startDate`/`endDate`, sert à estimer le "CA en négociation" dans les Statistiques. |
@@ -147,7 +148,7 @@ Tableau des candidatures : une ligne par couple (opportunité, consultant candid
 | `consultantId` | string | Référence vers `id` dans `consultants.json`. |
 | `status` | string | `en_attente`, `gagnee` ou `perdue`. |
 | `prestationId` | string | Référence vers `id` dans `prestations.json` (renseigné seulement quand `status` passe à `gagnee`). |
-| `bookPushes` | array de `{ id, date }` | Journal des envois de CV/book au client (append-only, plusieurs envois le même jour possibles). |
+| `bookPushes` | array de `{ id, date, time }` | Journal des envois de CV/book au client (append-only, plusieurs envois le même jour possibles). `time` (`HH:MM`) est obligatoire pour tout nouvel envoi ; absent des envois saisis avant l'ajout de ce champ, qui sont alors exclus de l'indicateur de réactivité. |
 | `soutenances` | array de `{ id, date, resultat }` | Journal des soutenances passées ; `resultat` : `en_attente`, `validee` ou `refusee`. |
 
 Pour utiliser le projet sur une autre machine avec ses propres données, il suffit de copier tout le dossier du projet (y compris `data/`) — aucune installation autre que Node.js n'est nécessaire.

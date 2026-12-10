@@ -1,11 +1,25 @@
+/* Barre de navigation — ds-softeam-components §15 : pleine largeur au-dessus de la colonne et du
+   contenu, ni ombre ni arrondi, filet bas --surface-300. ÉCART CHARTE assumé (choix utilisateur
+   du 2026-12-10) : fond --surface (blanc en clair) au lieu du fond de page, pour détacher la barre
+   du fond surface-100 du produit. Toujours
+   visible sans être sticky : c'est le contenu (#content) qui défile, pas la page. 3 zones : logo
+   (Start), navigation (Center, prend l'espace restant), actions + « Mon compte » (End). */
 #topbar {
-  min-height: 56px; background: var(--surface); border-bottom: 1px solid var(--border);
-  display: flex; align-items: center; padding: 8px 20px; gap: 12px; flex-shrink: 0;
-  flex-wrap: wrap;
+  display: flex; align-items: center; gap: var(--spacing-xl); flex-shrink: 0; flex-wrap: wrap;
+  padding: var(--spacing-md) var(--spacing-lg);
+  background: var(--surface); border-bottom: var(--border-width) solid var(--surface-300);
 }
+/* Nom du produit : Montserrat 700, couleur --text (jamais d'accent), lien vers la vue d'accueil. */
+#topbar .logo {
+  display: flex; align-items: baseline; gap: var(--spacing-sm); white-space: nowrap; text-decoration: none;
+  font-family: var(--font-heading); font-size: var(--text-lg); font-weight: 700; color: var(--text);
+}
+#topbar .logo span { font-family: var(--font-body); font-size: var(--text-sm); font-weight: 400; color: var(--text-muted); }
+#main-nav { flex: 1; display: flex; justify-content: center; gap: var(--spacing-xl); }
+#topbar-actions { display: flex; gap: var(--spacing-lg); }
 
-/* Masqué par défaut (desktop) — la sidebar est déjà une colonne fixe toujours visible, pas
-   besoin d'un bouton pour l'ouvrir. Réapparaît sous 900px, où elle devient un tiroir. */
+/* Masqué par défaut (desktop) — la navigation est dans la barre et la colonne Consultants est
+   toujours visible. Réapparaît sous 900px, où la colonne devient un tiroir. */
 #btn-sidebar-toggle { display: none; }
 @media (max-width: 900px) {
   #btn-sidebar-toggle { display: flex; }
@@ -16,65 +30,88 @@
    visibles auparavant). <details>/<summary> plutôt qu'un menu maison en JS : ouverture/
    fermeture au clic et au clavier (Entrée/Espace) gérées nativement par le navigateur. */
 .user-menu { position: relative; margin-left: auto; }
+/* Bouton « Mon compte » : même style et même hauteur que les boutons secondaires de la zone End. */
 .user-menu-summary {
-  display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer;
-  padding: 5px 10px; border-radius: var(--radius); border: 1px solid var(--border);
-  color: var(--text-muted); font-size:var(--text-sm); user-select: none;
+  display: flex; align-items: center; gap: var(--spacing-xs); list-style: none; cursor: pointer; user-select: none;
+  padding: var(--spacing-sm) var(--spacing-md); border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--btn-secondary-outline); color: var(--btn-secondary-outline);
+  font-family: var(--font-heading); font-size: var(--text-base); font-weight: 600; white-space: nowrap;
+  transition: background-color var(--duration-fast) ease;
 }
 .user-menu-summary::-webkit-details-marker { display: none; }
-.user-menu-summary:hover { border-color: var(--text-dim); color: var(--text); }
-.user-menu[open] .user-menu-summary { border-color: var(--accent); color: var(--accent); }
+.user-menu-summary:hover { background: var(--highlight-bg); }
+.user-menu[open] .user-menu-summary { border-color: var(--primary); color: var(--primary); }
 .user-menu-panel {
   position: absolute; top: calc(100% + 6px); right: 0; z-index: 50; min-width: 190px;
   display: flex; flex-direction: column; gap: 10px; padding: 12px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  box-shadow: 0 8px 24px rgba(0,0,0,.35);
+  background: var(--surface); border: var(--border-width) solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
 }
-.user-menu-panel #text-scale-control { display: flex; align-items: center; gap: 2px; }
-.user-menu-panel #text-scale-indicator { font-size:var(--text-2xs); min-width: 34px; text-align: center; }
-.user-menu-panel .btn-secondary { width: 100%; font-size:var(--text-xs); padding: 6px 10px; }
+/* Titre du menu : le profil connecté (« Connecté : … »), rempli par setProfile(). */
+.user-menu-title { font-family: var(--font-heading); font-size: var(--text-sm); font-weight: 600; color: var(--text-muted); }
+.user-menu-panel { min-width: 15rem; gap: var(--spacing-md); padding: var(--spacing-lg); }
+/* Sections du menu, séparées par un filet (séparateur de menu, pas un séparateur de contenu). */
+.user-menu-section { display: flex; flex-direction: column; gap: var(--spacing-sm); }
+.user-menu-section + .user-menu-section { border-top: var(--border-width) solid var(--surface-200); padding-top: var(--spacing-md); }
+/* Sur-titre de section (niveau Overline de la charte : seule exception autorisée aux capitales). */
+.user-menu-section-title {
+  font-family: var(--font-heading); font-size: 0.6875rem; font-weight: 600; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.08em;
+}
+.user-menu-label { flex: 1; font-size: var(--text-sm); color: var(--text); }
+.user-menu-panel #text-scale-control { display: flex; align-items: center; gap: var(--spacing-xs); }
+.user-menu-panel #text-scale-indicator { font-size: var(--text-xs); min-width: 2.5rem; text-align: center; color: var(--text-muted); }
+.user-menu-panel .btn-secondary { width: 100%; text-align: left; font-size: var(--text-sm); }
 
 /* Boutons pilule de filtre/sélection — partagé avec .period-tab (styles/organisms/stats.css),
    même rôle (choisir une option parmi plusieurs, état actif en surbrillance) donc mêmes règles.
    Deux noms de classe distincts conservés : setFilter() cible spécifiquement .filter-btn via
    querySelectorAll, les fusionner casserait la synchronisation de l'état actif des filtres de statut. */
 .filter-btn, .period-tab {
-  padding: 5px 14px; border-radius: 20px; border: 1px solid var(--border);
-  background: none; color: var(--text-dim); font-size:var(--text-sm); cursor: pointer; transition: all .15s;
+  padding: var(--spacing-xs) var(--spacing-md); border-radius: var(--radius-md); border: var(--border-width) solid var(--surface-300);
+  background: var(--surface-background); color: var(--text);
+  font-family: var(--font-heading); font-weight: 600; font-size:var(--text-sm); cursor: pointer;
+  transition: background-color var(--duration-fast) ease, color var(--duration-fast) ease;
 }
-.filter-btn:hover, .period-tab:hover { border-color: var(--accent); color: var(--accent); }
-.filter-btn.active, .period-tab.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.filter-btn:hover, .period-tab:hover { background: var(--highlight-bg); }
+/* Segment actif : fond plein --primary (ds-softeam-components §22) ; l'état est aussi porté par
+   aria-pressed/aria-selected côté HTML, pas par la couleur seule. */
+.filter-btn.active, .period-tab.active { background: var(--primary); border-color: var(--primary); color: var(--primary-contrast); }
+.filter-btn.active:hover, .period-tab.active:hover { background: var(--primary-hover); }
 
 /* Piste compacte pour un groupe de filtres à choix unique (Statut, Type...) : un seul fond/
    bordure partagé au lieu d'une pastille bordée par bouton — plus compact, et communique
    visuellement l'exclusion mutuelle (un seul choix actif), contrairement à des pastilles
    individuelles qui pourraient laisser croire à un choix cumulatif. */
 .filter-track {
-  display: flex; gap: 2px; background: var(--surface2); border: 1px solid var(--border);
-  border-radius: 20px; padding: 2px;
+  display: flex; gap: 0; background: var(--surface-background); border: var(--border-width) solid var(--surface-300);
+  border-radius: var(--radius-md); padding: 0; overflow: hidden;
 }
-.filter-track .filter-btn { border: none; padding: 4px 12px; }
-.filter-track .filter-btn:hover { background: var(--surface3); }
-.filter-track .filter-btn.active { border: none; }
-.filter-track .filter-btn.active:hover { background: var(--accent-soft); }
+.filter-track .filter-btn { border: none; border-radius: 0; border-right: var(--border-width) solid var(--surface-300); }
+.filter-track .filter-btn:last-child { border-right: none; }
+.filter-track .filter-btn.active { border-right-color: var(--primary); }
 
 /* Onglets Consultants/Clients (Vue liste) : même piste compacte que les groupes de filtres
    (choix unique, un seul actif à la fois) — .viewmode-tabs est désormais un simple alias de
    .filter-track, gardé comme nom de classe distinct uniquement parce que setViewMode()/
    setFilter() ciblent chacun leur groupe séparément via querySelectorAll. */
-.viewmode-tabs { display: flex; gap: 2px; background: var(--surface2); border: 1px solid var(--border); border-radius: 20px; padding: 2px; }
-.filter-btn.viewmode-btn { border: none; padding: 4px 12px; }
-.filter-btn.viewmode-btn:hover { background: var(--surface3); }
-.filter-btn.viewmode-btn.active { border: none; }
-.filter-btn.viewmode-btn.active:hover { background: var(--accent-soft); }
+.viewmode-tabs {
+  display: flex; gap: 0; background: var(--surface-background); border: var(--border-width) solid var(--surface-300);
+  border-radius: var(--radius-md); padding: 0; overflow: hidden;
+}
+.filter-btn.viewmode-btn { border: none; border-radius: 0; border-right: var(--border-width) solid var(--surface-300); }
+.filter-btn.viewmode-btn:last-child { border-right: none; }
+.filter-btn.viewmode-btn.active { border-right-color: var(--primary); }
 
 /* Filtres/onglets toujours sur la 1ère ligne (.legend-row), légende de couleurs (propre au
    Gantt) sur une 2e ligne en dessous — pour que la ligne des filtres reste à la même position
    visuelle en changeant de vue, plutôt que de dépendre du contenu qui varie entre Gantt et
    Vue liste (celle-ci n'a pas de légende de couleurs). */
+/* Posée sur le fond de page (pas de fond blanc ni de filet) : fait partie de la page, ne prolonge
+   pas visuellement la barre du haut (retour utilisateur 2026-12-10 : « tout est trop collé »). */
 .legend {
-  display: flex; flex-direction: column; gap: 6px; padding: 6px 20px;
-  background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0;
+  display: flex; flex-direction: column; gap: 6px; padding: 0 var(--spacing-xl) var(--spacing-sm) 0;
+  background: transparent; flex-shrink: 0;
 }
 .legend-row { display: flex; flex-wrap: wrap; row-gap: 6px; gap: 14px; align-items: center; min-height: 32px; }
 /* Étiquette à gauche d'un groupe de filtres (Statut, Type...) : espace visuellement les

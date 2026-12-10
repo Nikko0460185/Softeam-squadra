@@ -4,6 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SQUADRA — Pilotage & Staffing</title>
+  <!-- Thème choisi dans « Mon compte » (main.js toggleTheme()), appliqué AVANT l'affichage pour
+       éviter un flash de l'autre thème au chargement. Sans choix mémorisé : réglage du système. -->
+  <script>
+    try { const t = localStorage.getItem('squadra_theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
   <!-- Feuilles de style chargées directement (plutôt que via styles/main.css et ses @import
        en chaîne) : un @import ne peut être récupéré qu'une fois le fichier qui le précède
        chargé, donc le navigateur les récupère les uns après les autres — une page qui a pu
@@ -33,27 +38,81 @@
 </head>
 <body>
 
-<!-- SIDEBAR -->
-<div id="sidebar">
-  <div class="sidebar-header">
-    <div class="logo">SQUADRA <span>Pilotage & Staffing</span></div>
+<!-- Lien d'évitement (ds-softeam-structure §8.5) : premier élément focalisable, visible seulement au focus clavier -->
+<a class="skip-link" href="#content">Aller au contenu principal</a>
+
+<!-- BARRE DE NAVIGATION (ds-softeam-components §15) : pleine largeur, au-dessus de tout le reste.
+     Zone Start = logo (ramène à la vue d'accueil, le Gantt), zone Center = les 3 vues (texte seul,
+     vue active soulignée en --primary + aria-current), zone End = actions + « Mon compte ». -->
+<header id="topbar">
+  <!-- Fenêtre étroite uniquement (voir styles/organisms/topbar.css) : ouvre le tiroir latéral, qui
+       reçoit alors la navigation et les 2 boutons "Ajouter..." (déplacés par relocateTopbarActions).
+       Libellé textuel « Menu » plutôt qu'une icône hamburger seule (charte §15). -->
+  <button class="btn-secondary" id="btn-sidebar-toggle" aria-expanded="false" aria-controls="sidebar" onclick="toggleSidebarDrawer()">Menu</button>
+
+  <a class="logo" href="#" onclick="switchView('gantt');return false;">SQUADRA <span>Pilotage & Staffing</span></a>
+
+  <nav id="main-nav" aria-label="Navigation principale">
+    <button class="nav-item active" data-view="gantt" aria-current="page" onclick="switchView('gantt')">Timeline Gantt</button>
+    <button class="nav-item" data-view="list" onclick="switchView('list')">Vue liste</button>
+    <button class="nav-item" data-view="stats" onclick="switchView('stats')">Statistiques</button>
+  </nav>
+
+  <div id="topbar-actions">
+    <button class="btn-primary" id="btn-add-opportunite" onclick="openOpportuniteModal(null)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Ajouter une opportunité
+    </button>
+    <button class="btn-primary" id="btn-add-prestation" onclick="openPrestModal(null)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Ajouter une prestation
+    </button>
   </div>
 
-  <div class="sidebar-section">
-    <h3 class="sidebar-section-title">Navigation</h3>
-    <div class="nav-item active" data-view="gantt" onclick="switchView('gantt')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="3" rx="1"/><rect x="3" y="10" width="12" height="3" rx="1"/><rect x="3" y="16" width="15" height="3" rx="1"/></svg>
-      Timeline Gantt
+  <!-- « Mon compte » (charte §15) : réglages personnels regroupés derrière un seul bouton textuel. -->
+  <details id="user-menu" class="user-menu">
+    <summary class="user-menu-summary">
+      Mon compte
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </summary>
+    <!-- Ordre (charte §15, menu « Mon compte ») : qui est connecté → réglages d'affichage →
+         administration → changer de profil en dernier (équivalent de « Se déconnecter »). -->
+    <div class="user-menu-panel">
+      <!-- Titre du menu : profil connecté (rempli par setProfile() dans main.js) -->
+      <p class="user-menu-title" id="profile-badge-label"></p>
+
+      <div class="user-menu-section" role="group" aria-labelledby="user-menu-display-title">
+        <p class="user-menu-section-title" id="user-menu-display-title">Affichage</p>
+        <!-- Libellé mis à jour par applyThemeLabel() selon le thème effectif -->
+        <button class="btn-secondary" id="btn-theme-toggle" onclick="toggleTheme()">Passer en mode sombre</button>
+        <div id="text-scale-control" role="group" aria-labelledby="text-scale-label">
+          <span class="user-menu-label" id="text-scale-label">Taille du texte</span>
+          <button class="btn-icon" id="btn-text-scale-down" onclick="decreaseTextScale()" aria-label="Réduire la taille du texte" title="Réduire la taille du texte">A-</button>
+          <span id="text-scale-indicator" aria-live="polite"></span>
+          <button class="btn-icon" id="btn-text-scale-up" onclick="increaseTextScale()" aria-label="Agrandir la taille du texte" title="Agrandir la taille du texte">A+</button>
+        </div>
+      </div>
+
+      <!-- Manager uniquement (voir render()) : aide à la présentation de l'outil pour définir
+           rapidement les commerciaux (portefeuille client), pas une fonction finale de
+           l'interface — rangée dans ce menu plutôt que dans la colonne pour ne pas l'alourdir.
+           Le séparateur est masqué avec lui (voir .user-menu-admin). -->
+      <div class="user-menu-section user-menu-admin" id="user-menu-admin">
+        <button class="btn-secondary" id="btn-manage-commerciaux" onclick="openCommerciauxManageModal()">Gérer les commerciaux</button>
+      </div>
+
+      <div class="user-menu-section">
+        <button class="btn-secondary" onclick="openProfileSwitcher()">Changer de profil</button>
+      </div>
     </div>
-    <div class="nav-item" data-view="list" onclick="switchView('list')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-      Vue liste
-    </div>
-    <div class="nav-item" data-view="stats" onclick="switchView('stats')">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      Statistiques
-    </div>
-  </div>
+  </details>
+</header>
+
+<div id="app-body">
+<!-- COLONNE CONSULTANTS : panneau permanent de la page, sous la barre. En fenêtre étroite, devient
+     un tiroir qui reçoit aussi la navigation (#sidebar-nav-slot) et les boutons "Ajouter...". -->
+<aside id="sidebar" aria-label="Consultants">
+  <div class="sidebar-section" id="sidebar-nav-slot"></div>
 
   <div class="sidebar-section">
     <h3 class="sidebar-section-title">Consultants (<span id="cons-count">0</span>)</h3>
@@ -70,50 +129,14 @@
        consultant" pour que toutes les actions de création soient au même endroit, en fin
        de tiroir. Vide et donc invisible en desktop. -->
   <div class="sidebar-section" id="sidebar-actions"></div>
-</div>
+</aside>
 
 <!-- Fond assombri derrière la sidebar quand elle s'ouvre en tiroir (fenêtre étroite) -->
 <div id="sidebar-backdrop" onclick="closeSidebarDrawer()"></div>
 
-<!-- MAIN -->
-<div id="main">
-  <div id="topbar">
-    <!-- Visible uniquement en fenêtre étroite (voir styles/organisms/topbar.css) : ouvre la
-         sidebar en tiroir, qui contient alors aussi les 2 boutons "Ajouter...". -->
-    <button class="btn-icon" id="btn-sidebar-toggle" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="sidebar" onclick="toggleSidebarDrawer()">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-    </button>
-    <div id="topbar-actions" style="display:flex;gap:12px">
-      <button class="btn-primary" id="btn-add-opportunite" onclick="openOpportuniteModal(null)">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        Ajouter une opportunité
-      </button>
-      <button class="btn-primary" id="btn-add-prestation" onclick="openPrestModal(null)">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-        Ajouter une prestation
-      </button>
-    </div>
-    <details id="user-menu" class="user-menu">
-      <summary class="user-menu-summary" aria-label="Menu utilisateur">
-        <span id="profile-badge-label"></span>
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="6 9 12 15 18 9"/></svg>
-      </summary>
-      <div class="user-menu-panel">
-        <!-- Manager uniquement (voir render()) : aide à la présentation de l'outil pour définir
-             rapidement les commerciaux (portefeuille client), pas une fonction finale de
-             l'interface — rangée dans ce menu plutôt que dans la sidebar pour ne pas l'alourdir. -->
-        <button class="btn-secondary" id="btn-manage-commerciaux" onclick="openCommerciauxManageModal()">Gérer les commerciaux</button>
-        <div id="text-scale-control" role="group" aria-label="Taille du texte">
-          <button class="btn-icon" id="btn-text-scale-down" onclick="decreaseTextScale()" aria-label="Réduire la taille du texte" title="Réduire la taille du texte">A-</button>
-          <span id="text-scale-indicator" aria-live="polite"></span>
-          <button class="btn-icon" id="btn-text-scale-up" onclick="increaseTextScale()" aria-label="Agrandir la taille du texte" title="Agrandir la taille du texte">A+</button>
-        </div>
-        <button class="btn-secondary" onclick="openProfileSwitcher()">Changer de profil</button>
-      </div>
-    </details>
-  </div>
-
-  <div id="content">
+<!-- CONTENU -->
+<main id="main">
+  <div id="content" tabindex="-1">
     <!-- GANTT -->
     <div id="gantt-container">
       <div class="legend">
@@ -207,6 +230,7 @@
     <!-- STATS -->
     <div id="stats-view"></div>
   </div>
+</main>
 </div>
 
 <!-- PRESTATION MODAL -->
@@ -687,6 +711,17 @@
            d'occupation, une opportunité n'a encore rien de confirmé. -->
       <h3 class="section-title" style="margin-top:0">Modalités de l'opportunité</h3>
       <div class="sd-fields-3col">
+      <!-- Réception de la demande (≠ date de saisie dans SQUADRA, createdAt) : point de départ de
+           l'indicateur de réactivité des Statistiques — voir decisions/indicateurs-commerciaux/. -->
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label" for="of-received">Demande reçue le</label>
+          <div class="form-help"><span class="req">(obligatoire pour une nouvelle opportunité)</span> Date et heure de réception de la demande client, pas de sa saisie ici. Objectif : 1er CV/book envoyé en moins de 4 h.</div>
+          <div class="form-error" id="err-of-received"></div>
+          <input type="datetime-local" class="form-input" id="of-received" />
+        </div>
+      </div>
+
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="of-nature">Nature</label>

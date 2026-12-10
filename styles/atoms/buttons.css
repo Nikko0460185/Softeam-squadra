@@ -1,37 +1,47 @@
+/* Boutons — ds-softeam-components §1 : Montserrat 600, rayon --radius-md, pas d'ombre, survol par
+   changement de fond (pas d'opacité). Le focus clavier est géré globalement (utilities.css). */
 .btn-primary {
-  padding: 7px 14px; background: var(--accent); color: white; border: none;
-  border-radius: var(--radius); font-size:var(--text-base); font-weight: 500; cursor: pointer;
-  display: flex; align-items: center; gap: 6px; transition: opacity .15s; flex-shrink: 0;
+  padding: var(--spacing-sm) var(--spacing-md); background: var(--primary); color: var(--primary-contrast); border: none;
+  border-radius: var(--radius-md); font-family: var(--font-heading); font-size: var(--text-base); font-weight: 600; cursor: pointer;
+  display: flex; align-items: center; gap: var(--spacing-xs); transition: background-color var(--duration-fast) ease; flex-shrink: 0;
 }
-.btn-primary:hover { opacity: .85; }
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-primary:active { background: var(--primary-active); }
 
+/* Secondaire en variante "outlined" (contour + fond transparent) — variante retenue par la charte. */
 .btn-secondary {
-  padding: 7px 14px; background: none; color: var(--text-dim);
-  border: 1px solid var(--border); border-radius: var(--radius);
-  font-size:var(--text-base); cursor: pointer; transition: all .15s;
+  padding: var(--spacing-sm) var(--spacing-md); background: transparent; color: var(--btn-secondary-outline);
+  border: var(--border-width) solid var(--btn-secondary-outline); border-radius: var(--radius-md);
+  font-family: var(--font-heading); font-size: var(--text-base); font-weight: 600; cursor: pointer;
+  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease;
 }
-.btn-secondary:hover { border-color: var(--text-dim); color: var(--text); }
+.btn-secondary:hover { background: var(--highlight-bg); }
 
+/* Danger plein (la charte n'a plus de variante "soft"). margin-right:auto : repousse le bouton à
+   gauche du pied de modale, à l'opposé des actions principales. */
 .btn-danger {
-  padding: 7px 14px; background: var(--red-soft); color: var(--red);
-  border: 1px solid var(--red); border-radius: var(--radius);
-  font-size:var(--text-base); cursor: pointer; margin-right: auto;
+  padding: var(--spacing-sm) var(--spacing-md); background: var(--btn-danger); color: var(--btn-text);
+  border: none; border-radius: var(--radius-md);
+  font-family: var(--font-heading); font-size: var(--text-base); font-weight: 600; cursor: pointer; margin-right: auto;
+  transition: background-color var(--duration-fast) ease;
 }
-.btn-danger:hover { opacity: .8; }
+.btn-danger:hover { background: var(--btn-danger-hover); }
 
+/* Bouton icône seule : rond (--radius-full), l'icône porte un aria-label côté HTML/JS. */
 .btn-icon {
-  width: 28px; height: 28px; border-radius: var(--radius);
-  border: 1px solid var(--border); background: none; color: var(--text-muted);
+  width: 28px; height: 28px; border-radius: var(--radius-full);
+  border: var(--border-width) solid var(--field-border); background: none; color: var(--text-muted);
   cursor: pointer; display: flex; align-items: center; justify-content: center;
-  transition: all .15s; flex-shrink: 0;
+  transition: background-color var(--duration-fast) ease, border-color var(--duration-fast) ease; flex-shrink: 0;
 }
-.btn-icon:hover { border-color: var(--accent); color: var(--accent); }
-.btn-icon:disabled { opacity: .4; cursor: not-allowed; }
-.btn-icon:disabled:hover { border-color: var(--border); color: var(--text-muted); }
+.btn-icon:hover { border-color: var(--primary); color: var(--primary); background: var(--highlight-bg); }
+.btn-icon:disabled { opacity: var(--disabled-opacity); cursor: not-allowed; }
+.btn-icon:disabled:hover { border-color: var(--field-border); color: var(--text-muted); background: none; }
 
 .btn-add-small {
-  padding: 7px 12px; background: var(--surface2); border: 1px solid var(--border);
-  border-radius: var(--radius); color: var(--text-dim); font-size:var(--text-base);
-  cursor: pointer; flex-shrink: 0; transition: all .15s; white-space: nowrap;
+  padding: var(--spacing-sm) var(--spacing-md); background: transparent; border: var(--border-width) solid var(--btn-secondary-outline);
+  border-radius: var(--radius-md); color: var(--btn-secondary-outline);
+  font-family: var(--font-heading); font-size: var(--text-base); font-weight: 600;
+  cursor: pointer; flex-shrink: 0; transition: background-color var(--duration-fast) ease; white-space: nowrap;
 }
-.btn-add-small:hover { border-color: var(--accent); color: var(--accent); }
+.btn-add-small:hover { background: var(--highlight-bg); }

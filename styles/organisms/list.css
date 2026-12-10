@@ -1,5 +1,6 @@
 #list-view-container { flex: 1; overflow: hidden; display: none; flex-direction: column; }
-#list-view { flex: 1; overflow-y: auto; padding: 16px 20px; }
+/* Gauche à 0 : l'espace est porté par la colonne Consultants ; de l'air à droite et en bas. */
+#list-view { flex: 1; overflow-y: auto; padding: var(--spacing-sm) var(--spacing-xl) var(--spacing-xl) 0; }
 
 .list-card {
   background: var(--surface); border: 1px solid var(--border);
@@ -105,6 +106,10 @@
    des classes .nature-mission/.nature-forfait/.nature-projet_interne/.nature-opportunite
    existantes (badges.css), qui ne portent qu'une couleur, pas la forme pilule. */
 .prest-type-label { font-size:var(--text-sm); font-weight: 600; }
+/* Vue liste uniquement : colonne Type en couleur de texte normale, sans la couleur par nature
+   (.nature-*, badges.css) — retour utilisateur 2026-12-10. Les autres écrans (Suivre la demande,
+   Statistiques) gardent leurs couleurs. */
+#list-view .prest-type-label { color: var(--text); }
 
 /* Fenêtre étroite : la grille à 9 colonnes fixes (100 à 190px chacune) ne peut plus tenir sur
    une seule ligne — chaque ligne devient une petite carte empilée plutôt que de comprimer/

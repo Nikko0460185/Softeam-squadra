@@ -4,7 +4,9 @@
   display: flex; align-items: center; gap: 10px; padding: 8px;
   border-radius: var(--radius); cursor: pointer; margin-bottom: 2px; transition: all .15s;
 }
-.consultant-item:hover { background: var(--surface2); }
+/* Survol en --surface (blanc en clair) : --surface2 vaut maintenant le fond de page (surface-100)
+   et ne se voyait plus. */
+.consultant-item:hover { background: var(--surface); }
 .consultant-item.active { background: var(--accent-soft); }
 
 .consultant-name { font-size:var(--text-base); font-weight: 500; flex: 1; min-width: 0; }
