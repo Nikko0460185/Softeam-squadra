@@ -12,7 +12,7 @@ let filterCons   = null;  // null = all
 let filterCommercial = null; // null = all — id d'un commercial, restreint par portefeuille client (commercialOwnsClient())
 let filterStatus = 'all'; // bucket commun : 'all' | 'en_cours' | 'en_attente' | 'gagne' | 'perdu'
 let filterType   = 'all'; // 'all' | 'prestation' | 'opportunite' — Vue liste uniquement
-let currentView  = 'gantt';
+let currentView  = 'stats'; // l'Accueil (ex-Statistiques) s'ouvre au démarrage
 let currentProfile = null; // { type: 'manager' } | { type: 'consultant', id } | { type: 'commercial', id }
 let viewMode = 'consultants'; // 'consultants' | 'clients' — bascule de la Vue liste
 
@@ -395,12 +395,12 @@ function seedDemo() {
     {
       id: genId(), opportuniteId: S.opportunites[0].id, consultantId: ids[2], status: 'en_attente',
       bookPushes: [{ id: genId(), date: d(y,m,-10), time: '10:20' }],   // 1 h 05 : idéal
-      soutenances: [{ id: genId(), date: d(y,m,-3), resultat: 'en_attente' }],
+      soutenances: [{ id: genId(), date: d(y,m,-3), resultat: 'en_attente', requestedAt: d(y,m,-7) }],   // réponse en 3 j
     },
     {
       id: genId(), opportuniteId: bnpOppId, consultantId: ids[0], status: 'en_attente',
       bookPushes: [{ id: genId(), date: d(y,m,-15), time: '17:10' }],   // 3 h 10 : dans l'objectif
-      soutenances: [{ id: genId(), date: d(y,m,-6), resultat: 'en_attente' }],
+      soutenances: [{ id: genId(), date: d(y,m,-6), resultat: 'en_attente', requestedAt: d(y,m,-10) }],
     },
     {
       id: genId(), opportuniteId: airbusOppId, consultantId: ids[3], status: 'en_attente',
@@ -410,7 +410,7 @@ function seedDemo() {
     {
       id: genId(), opportuniteId: oppWonId, consultantId: ids[1], status: 'gagnee', prestationId: axaPrestId,
       bookPushes: [{ id: genId(), date: d(y,m-2,5), time: '10:00' }],   // 1 h 15 : idéal
-      soutenances: [{ id: genId(), date: d(y,m-2,20), resultat: 'validee' }],
+      soutenances: [{ id: genId(), date: d(y,m-2,20), resultat: 'validee', requestedAt: d(y,m-2,12), decidedAt: d(y,m-2,24) }],
     },
     {
       id: genId(), opportuniteId: S.opportunites[4].id, consultantId: ids[2], status: 'perdue',
@@ -546,7 +546,7 @@ function confirmProfile() {
   else who = S.consultants.find(c => c.id === val)?.name || '';
   document.getElementById('profile-badge-label').textContent = who;
   document.querySelector('#user-menu .user-menu-summary').setAttribute('aria-label', `Mon compte, ${who}`);
-  render();
+  switchView(currentView); // affiche la vue courante (l'Accueil au premier choix de profil)
 }
 
 // ─── SIDEBAR EN TIROIR (fenêtre étroite <900px) ─────────────────────────────
@@ -1103,8 +1103,8 @@ function prestationToRow(p, viewMode) {
 
   // Colonne "Restant" = jours restants jusqu'à la fin effective, avec le même code couleur que
   // l'ancienne alerte dédiée (fusionnées en une seule colonne) : rouge sous 30 jours, orange
-  // entre 31 et 90 jours, neutre au-delà ou si déjà terminée. Même seuil que le widget
-  // "Événements à venir" des Statistiques (buildEventsDiv()).
+  // entre 31 et 90 jours, neutre au-delà ou si déjà terminée. Même horizon de 90 jours que les
+  // fins à 3 mois de l'Accueil (INTERCONTRAT_HORIZON_J).
   const daysToEnd = Math.round((new Date(effectiveEnd(p)+'T00:00:00') - new Date(todayStr()+'T00:00:00')) / 86400000);
   let restantColor = '';
   if (status === 'en_cours' && daysToEnd >= 0 && daysToEnd <= 90) {
@@ -1639,62 +1639,6 @@ function buildClientTable(curPD, cons, workDays) {
   return div;
 }
 
-function buildEventsDiv(cons, today) {
-  const horizon = new Date(today.getTime() + 90 * 86400000);
-
-  const endings = S.prestations
-    .filter(p => cons.find(c=>c.id===p.consultantId) && prestationStatus(p)==='en_cours')
-    .map(p => ({ p, endD: new Date(effectiveEnd(p)+'T00:00:00') }))
-    .filter(({endD}) => endD >= today && endD <= horizon)
-    .sort((a,b) => a.endD - b.endD);
-
-  // Opportunités encore ouvertes, dont la date de début prévue approche — remplace l'ancien
-  // mécanisme (prestations spéculatives status==='opportunite'), rebranché sur le vrai pipeline.
-  const upcoming = S.opportunites
-    .filter(o => o.status === 'ouvert' && o.startDate)
-    .filter(o => !filterCons || S.candidatures.some(cd => cd.opportuniteId === o.id && cd.consultantId === filterCons))
-    .filter(o => new Date(o.startDate+'T00:00:00') <= horizon)
-    .sort((a,b) => a.startDate.localeCompare(b.startDate));
-
-  let evHtml = '';
-
-  endings.forEach(({p, endD}) => {
-    const c    = cons.find(x=>x.id===p.consultantId);
-    const days = Math.round((endD - today) / 86400000);
-    const col  = days <= 30 ? 'var(--red)' : 'var(--orange)';
-    const evt  = lastEndEvent(p);
-    const tag  = evt?.type === 'prolongation' ? ' (prolongé)' : evt?.type === 'sortie_anticipee' ? ' (anticipée)' : '';
-    evHtml += '<div class="event-row">'
-      + '<div class="event-dot" style="background:' + col + '"></div>'
-      + '<div style="flex:1;min-width:0">'
-      + '<div style="font-size:var(--text-base);font-weight:500">' + (c?.name||'') + ' — ' + p.client + (p.clientService ? ' / '+p.clientService : '') + '</div>'
-      + '<div style="font-size:var(--text-xs);color:var(--text-muted)">Fin' + tag + ' : ' + fmtD(effectiveEnd(p)) + ' · ' + (p.fte||5) + '/5 · ' + currentTjm(p).toLocaleString('fr-FR') + ' €/j</div>'
-      + '</div>'
-      + '<span class="event-days" style="color:' + col + '">' + days + 'j</span>'
-      + '<span class="status-pill pill-en_cours" style="font-size:var(--text-2xs)">Fin proche</span>'
-      + '</div>';
-  });
-
-  upcoming.forEach(o => {
-    const natureTxt = o.nature ? natureLabel(o.nature) : '';
-    evHtml += '<div class="event-row" style="cursor:pointer" onclick="openSuiviDemande(null, S.opportunites.find(x=>x.id===\'' + o.id + '\'))">'
-      + '<div class="event-dot" style="background:var(--purple)"></div>'
-      + '<div style="flex:1;min-width:0">'
-      + '<div style="font-size:var(--text-base);font-weight:500">' + o.client + (o.clientService ? ' / '+o.clientService : '') + (o.titre ? ' — '+o.titre : '') + '</div>'
-      + '<div style="font-size:var(--text-xs);color:var(--text-muted)">Démarrage prévu : ' + fmtD(o.startDate) + (natureTxt ? ' · '+natureTxt : '') + '</div>'
-      + '</div>'
-      + '<span class="status-pill pill-opp-ouvert" style="font-size:var(--text-2xs)">Ouvert</span>'
-      + '</div>';
-  });
-
-  const div = document.createElement('div');
-  div.className = 'chart-container';
-  div.style.marginBottom = '20px';
-  div.innerHTML = '<div class="chart-title">Prochaines échéances — 90 jours</div>'
-    + (evHtml || '<div style="color:var(--text-muted);font-size:var(--text-base);padding:4px 0">Aucune échéance dans les 90 prochains jours</div>');
-  return div;
-}
-
 // ─── STATS VIEW — orchestrateur ────────────────────────────────────────────────
 // ─── INDICATEURS SLA / KPI / XLA (Statistiques) ───────────────────────────────
 // Référentiel : INDICATEURS.md (une fiche par indicateur). Trois familles, chacune étiquetée :
@@ -2025,6 +1969,7 @@ function buildIndicateurs(cons, commercial) {
       ${card('KPI', 'Durée moyenne des missions', dureeBody)}
       ${card('KPI', 'Nature des profils demandés · 12 mois', `<div class="perf-funnel">${profilsBody}</div>`)}
       ${card('KPI', 'Entonnoir de conversion · 12 mois', `<div class="perf-funnel">${funnelBody}</div>`)}
+      ${clientDelaisCard(rows.flatMap(r => r.cands), 'Délai de réponse client · 12 mois')}
     </div>
     <div class="section-title">Expérience ${tag('XLA')}</div>
     <div class="perf-grid">
@@ -2035,7 +1980,177 @@ function buildIndicateurs(cons, commercial) {
         ? `<div class="perf-funnel">${rankList(icLived.map(x => ({ label: x.c.name, n: Math.round(x.idle), sub: `(${(x.idle / x.avail * 100).toFixed(1).replace('.', ',')} %)` })), 'j')}</div>`
         : `<div class="stat-sub">Aucun jour d'intercontrat depuis le 1er janvier.</div>`)}
     </div>`;
+  // Valeurs reprises par l'accueil (buildAccueil()), pour ne pas les recalculer autrement
+  wrap.summary = { okPct, median, nMeasured: delays.length, icRate, icState, ic, late, cands: rows.flatMap(r => r.cands) };
   return wrap;
+}
+
+// ─── ACCUEIL (decisions/accueil-statistiques/) ──────────────────────────────────
+// Haut de la page d'accueil (ex-Statistiques) : une phrase qui résume la situation, « À faire »
+// (chaque ligne ouvre l'endroit où agir), puis 4 indicateurs clés. Tout est tiré des données,
+// avec les mêmes filtres que le reste de la page (consultant choisi, portefeuille du commercial).
+// Règles détaillées dans INDICATEURS.md, rubrique « Accueil ».
+const RELANCE_J = 5;          // « À relancer » : CV envoyé sans réponse du client depuis 5 j ou plus
+const CA_STABLE_PCT = 5;      // tendance du CA : écart de moins de 5 % = « stable »
+
+// CA facturé sur un mois civil (m = 0..11, débordement d'année géré par Date)
+function caForMonth(prests, y, m) {
+  const endOf = (yy, mm) => new Date(yy, mm + 1, 0);
+  return prests.reduce((s, p) => s + caAtDate(p, endOf(y, m)) - caAtDate(p, endOf(y, m - 1)), 0);
+}
+
+function buildAccueil(cons, commercial, summary) {
+  const T = todayStr();
+  const now = new Date();
+  const fmtEur = v => Math.round(v).toLocaleString('fr-FR') + ' €';
+  const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+  const inDays = d => d === 0 ? 'aujourd\'hui' : d === 1 ? 'demain' : `dans ${d} jours`;
+  const billable = p => (p.nature || 'mission') !== 'projet_interne';
+  const inPortfolio = client => !commercial || commercialOwnsClient(commercial, client);
+  const employed = c => (!c.dateEntree || c.dateEntree <= T) && (!c.dateSortie || c.dateSortie >= T);
+  const consName = id => S.consultants.find(c => c.id === id)?.name || 'Consultant supprimé';
+
+  // ── Consultants : en mission facturée aujourd'hui (hors pause client), sinon intercontrat
+  const currentOf = c => S.prestations.filter(p => p.consultantId === c.id && billable(p)
+    && p.startDate <= T && effectiveEnd(p) >= T && !activePause(p, T));
+  const inMission = cons.filter(c => employed(c) && currentOf(c).some(p => inPortfolio(p.client)));
+  const idle = cons.filter(c => employed(c) && !currentOf(c).length);
+  // Fin de mission de chaque consultant en mission + relais (même règle que l'intercontrat à venir)
+  const ends = inMission.map(c => {
+    const cur = currentOf(c).filter(p => inPortfolio(p.client));
+    const end = cur.map(effectiveEnd).sort().pop();
+    const prest = cur.find(p => effectiveEnd(p) === end);
+    const covered = S.prestations.some(p => p.consultantId === c.id && !cur.includes(p) && effectiveEnd(p) > end);
+    const placing = S.candidatures.some(cd => cd.consultantId === c.id && cd.status === 'en_attente');
+    const days = daysBetweenStr(T, end);
+    const relais = covered ? 'relais assuré' : placing ? 'placement en cours' : days <= INTERCONTRAT_HORIZON_J ? 'sans relais' : '';
+    return { c, prest, end, days, relais };
+  }).sort((a, b) => a.end.localeCompare(b.end));
+
+  // ── CA : dernier mois terminé comparé au mois d'avant (le mois en cours est incomplet)
+  const scoped = S.prestations.filter(p => cons.some(c => c.id === p.consultantId) && inPortfolio(p.client));
+  const months = [];
+  for (let i = 6; i >= 1; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    months.push({ d, ca: caForMonth(scoped, d.getFullYear(), d.getMonth()) });
+  }
+  const last = months[months.length - 1], prev = months[months.length - 2];
+  const monthName = d => d.toLocaleDateString('fr-FR', { month: 'long' });
+  const delta = prev.ca > 0 ? (last.ca - prev.ca) / prev.ca * 100 : null;
+  const trend = delta === null ? null : Math.abs(delta) < CA_STABLE_PCT ? 'stable'
+    : delta > 0 ? `en hausse de ${Math.round(delta)} %` : `en baisse de ${Math.round(-delta)} %`;
+  const caSentence = last.ca === 0 && prev.ca > 0 ? `<strong>Aucun CA en ${monthName(last.d)}</strong>, contre ${fmtEur(prev.ca)} en ${monthName(prev.d)}.`
+    : trend === 'stable' ? `Le CA de ${monthName(last.d)} est <strong>stable</strong> par rapport à ${monthName(prev.d)}.`
+    : trend ? `Le CA de ${monthName(last.d)} est <strong>${trend}</strong> par rapport à ${monthName(prev.d)}.`
+    : last.ca > 0 ? `Le CA de ${monthName(last.d)} s'élève à <strong>${fmtEur(last.ca)}</strong>.` : '';
+
+  // ── La phrase : formulée pour une personne quand la page est limitée à un consultant
+  const profileName = currentProfile?.type === 'commercial' ? S.commerciaux.find(c => c.id === currentProfile.id)?.name
+    : currentProfile?.type === 'consultant' ? consName(currentProfile.id) : '';
+  const firstName = (profileName || '').split(' ')[0];
+  const parts = [];
+  if (cons.length === 1) {
+    const me = currentProfile?.type === 'consultant' && currentProfile.id === cons[0].id;
+    const subj = me ? 'vous êtes' : `${cons[0].name} est`;
+    const e = ends[0];
+    if (e) parts.push(`${subj} <strong>en mission chez ${e.prest.client}</strong> jusqu'au ${fmtD(e.end)}, ${inDays(e.days)}${e.relais ? ` (${e.relais})` : ''}.`);
+    else if (idle.length) parts.push(`${subj} <strong>en intercontrat</strong>.`);
+  } else {
+    const where = commercial ? ' chez vos clients' : '';
+    const free = idle.length ? (commercial ? `, et ${plural(idle.length, 'consultant disponible', 'consultants disponibles')} dans l'équipe` : ` et ${idle.length} en intercontrat`) : '';
+    parts.push(inMission.length
+      ? `vous avez <strong>${plural(inMission.length, 'consultant en mission', 'consultants en mission')}</strong>${where}${free}.`
+      : `vous n'avez <strong>aucun consultant en mission</strong>${where}${free}.`);
+    const next = ends.slice(0, 2).map(e => `<strong>${e.c.name} ${inDays(e.days)}</strong>${e.relais ? `, ${e.relais}` : ''}`);
+    if (next.length) parts.push(`${next.length > 1 ? 'Les prochaines fins' : 'La prochaine fin'} : ${next.join(', et ')}.`);
+  }
+  if (caSentence) parts.push(caSentence);
+  const scopeLabel = commercial ? 'Votre portefeuille client'
+    : currentProfile?.type === 'consultant' ? 'Vos missions'
+    : cons.length === 1 ? `Limité à ${cons[0].name}` : 'Toute l\'équipe';
+
+  // ── À faire, du plus urgent au moins urgent
+  const oppInScope = o => inPortfolio(o.client) && (!filterCons || S.candidatures.some(cd => cd.opportuniteId === o.id && cd.consultantId === filterCons));
+  const todo = [];
+  summary.late.forEach(x => todo.push({ pill: ['pill-cand-perdue', 'En retard'],
+    title: `${x.o.client}${x.o.titre ? ' · ' + x.o.titre : ''}`,
+    text: `Reçue il y a ${fmtHeures(x.h)}, aucun CV envoyé. Objectif : moins de ${REACTIVITE_OBJECTIF_H} h.`,
+    action: 'Envoyer un CV', onclick: `accueilOpenOpp('${x.o.id}')` }));
+  S.candidatures.forEach(cd => {
+    const o = S.opportunites.find(x => x.id === cd.opportuniteId);
+    const first = (cd.bookPushes || []).map(p => p.date).sort()[0];
+    if (!o || o.status !== 'ouvert' || cd.status !== 'en_attente' || !first || (cd.soutenances || []).length) return;
+    if (!oppInScope(o) || (filterCons && cd.consultantId !== filterCons)) return;
+    const d = daysBetweenStr(first, T);
+    if (d >= RELANCE_J) todo.push({ pill: ['pill-arrivee', 'À relancer'], title: `${o.client} · ${consName(cd.consultantId)}`,
+      text: `CV envoyé il y a ${d} jours, pas de réponse du client.`, action: 'Voir la candidature', onclick: `accueilOpenOpp('${o.id}')` });
+  });
+  ends.filter(e => e.days <= INTERCONTRAT_HORIZON_J && e.relais !== 'relais assuré').forEach(e => todo.push({
+    pill: e.relais === 'sans relais' ? ['pill-cand-perdue', 'Sans relais'] : ['pill-arrivee', 'Fin proche'],
+    title: `${e.c.name} · fin le ${fmtD(e.end)}`,
+    text: `${inDays(e.days).replace(/^./, ch => ch.toUpperCase())}. ${e.relais === 'sans relais' ? 'Aucune candidature en cours.' : 'Une candidature en cours, aucun relais confirmé.'}`,
+    action: 'Voir la mission', onclick: `accueilOpenPrest('${e.prest.id}')` }));
+  S.opportunites.filter(o => o.status === 'ouvert' && !o.receivedAt && oppInScope(o)).forEach(o => todo.push({
+    pill: ['pill-cand-en_attente', 'À compléter'], title: `${o.client}${o.titre ? ' · ' + o.titre : ''}`,
+    text: 'Date de réception inconnue : la réactivité n\'est pas mesurée.',
+    action: 'Renseigner la réception', onclick: `journalEditReception('${o.id}')` }));
+
+  // ── Indicateurs clés
+  const tag = fam => `<span class="ind-tag ind-${fam.toLowerCase()}">${fam}</span>`;
+  const maxCa = Math.max(1, ...months.map(m => m.ca));
+  const shortMonth = d => d.toLocaleDateString('fr-FR', { month: 'short' });
+  const cards = `
+    <div class="stat-card">
+      <div class="stat-label-row"><span class="stat-label">Réactivité · 12 mois</span>${tag('SLA')}</div>
+      <div class="stat-value">${summary.okPct !== null ? summary.okPct + ' %' : '—'}</div>
+      <div class="stat-sub">${summary.nMeasured ? `des demandes avec un 1er CV en moins de ${REACTIVITE_OBJECTIF_H} h · médiane ${fmtHeures(summary.median)}` : 'pas encore de demande mesurée'}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label-row"><span class="stat-label">Intercontrat · ${now.getFullYear()}</span>${tag('SLA')}</div>
+      <div class="stat-value">${summary.icRate !== null ? summary.icRate.toFixed(1).replace('.', ',') + ' %' : '—'}</div>
+      <div class="stat-sub">${summary.icState ? `<span class="status-pill ${summary.icState[0]}">${summary.icState[1]}</span> ` : ''}objectif 0, au plus ${INTERCONTRAT_TOLERANCE_PCT} %</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label-row"><span class="stat-label">CA · ${monthName(last.d)}</span>${tag('KPI')}</div>
+      <div class="stat-value">${fmtEur(last.ca)}</div>
+      <div class="stat-sub">${trend ? `${trend.replace(/^./, ch => ch.toUpperCase())} par rapport à ${monthName(prev.d)} (${fmtEur(prev.ca)})` : 'pas de mois précédent à comparer'}</div>
+      <div class="home-spark" role="img" aria-label="CA mensuel : ${months.map(m => `${shortMonth(m.d)} ${fmtEur(m.ca)}`).join(', ')}">
+        ${months.map((m, i) => `<div><i${i === months.length - 1 ? ' class="last"' : ''} style="height:${Math.round(m.ca / maxCa * 100)}%"></i><small>${shortMonth(m.d)}</small></div>`).join('')}
+      </div>
+    </div>
+    ${clientDelaisCard(summary.cands, 'Réponse du client · 12 mois')}`;
+
+  const el = document.createElement('section');
+  el.className = 'home';
+  el.setAttribute('aria-label', 'Accueil');
+  el.innerHTML = `
+    <div class="home-hero">
+      <span class="home-hello">Bonjour${firstName ? ' ' + firstName : ''},</span>
+      <p class="home-text">${parts.join(' ') || 'aucune donnée à résumer pour l\'instant.'}</p>
+      <span class="home-scope">${scopeLabel} · mis à jour à l'ouverture de la page</span>
+    </div>
+    <div class="home-block">
+      <div class="home-block-head"><h2 class="section-title">À faire</h2>${todo.length ? `<span class="home-count">${plural(todo.length, 'point', 'points')}, du plus urgent au moins urgent</span>` : ''}</div>
+      ${todo.length ? `<ul class="home-todo">${todo.map(t => `
+        <li>
+          <span class="status-pill ${t.pill[0]}">${t.pill[1]}</span>
+          <span class="home-todo-what"><b>${t.title}</b><span>${t.text}</span></span>
+          <button type="button" class="of-link-btn" onclick="${t.onclick}">${t.action}</button>
+        </li>`).join('')}</ul>` : `<p class="home-done">Tout est à jour.</p>`}
+    </div>
+    <div class="home-block">
+      <div class="home-block-head"><h2 class="section-title">Indicateurs clés</h2></div>
+      <div class="of-kpis-grid">${cards}</div>
+    </div>`;
+  return el;
+}
+function accueilOpenOpp(oppId) {
+  const opp = S.opportunites.find(o => o.id === oppId);
+  if (opp) openSuiviDemande(null, opp);
+}
+function accueilOpenPrest(prestId) {
+  const prest = S.prestations.find(p => p.id === prestId);
+  if (prest) openSuiviDemande(prest, null);
 }
 
 function renderStats() {
@@ -2251,8 +2366,11 @@ function renderStats() {
     : (autoFocusIdx >= 0 ? autoFocusIdx : chartMonths.length - 1);
 
   // ── Rendu ──────────────────────────────────────────────────────────────────
+  // Accueil en tête (phrase, À faire, indicateurs clés), puis les statistiques complètes
+  const indicateurs = buildIndicateurs(cons, commercial);
+  scroll.appendChild(buildAccueil(cons, commercial, indicateurs.summary));
   scroll.appendChild(buildKpiStrip(kpiKd, kpiLabel, kpiWorkDays, kpiPrevKd, kpiNextKd, nextQLabel, allOpps, cons, chartMonths, chartRangeLabel, focusIdx));
-  scroll.appendChild(buildIndicateurs(cons, commercial));
+  scroll.appendChild(indicateurs);
 
   // Le sélecteur "Échelle" est placé juste ici, au-dessus des 5 sections qu'il pilote
   // (tableaux d'occupation/financier + les 3 graphiques ci-dessous) — les indicateurs et le
@@ -2274,34 +2392,10 @@ function renderStats() {
 
   scroll.appendChild(buildOccTable(pData, cons, isCurPeriod, consOcc, occClass));
   scroll.appendChild(buildFinTable(pData, wLabel, wPeriod, isCurPeriod));
-
-  const caDiv = document.createElement('div');
-  caDiv.className = 'chart-container';
-  caDiv.innerHTML = '<div class="chart-title">Évolution du Chiffre d\'Affaires'
-    + '<span style="font-weight:400;margin-left:12px">'
-    + '<span style="color:var(--green)">▮ CA Confirmé (€)</span>&nbsp;&nbsp;'
-    + '<span style="color:var(--blue)">▮ CA Pipeline (€)</span>'
-    + (pData.some(pd=>pd.d.masseSalariale>0) ? '&nbsp;&nbsp;<span style="color:var(--orange)">── Masse salariale</span>' : '')
-    + '</span></div>';
-  const caEl = document.createElement('div');
-  buildCaChart(caEl, pData);
-  caDiv.appendChild(caEl);
-  scroll.appendChild(caDiv);
-
-  const comboDiv = document.createElement('div');
-  comboDiv.className = 'chart-container';
-  comboDiv.innerHTML = '<div class="chart-title">Évolution du Tarif Journalier Moyen & Taux d\'occupation'
-    + '<span style="font-weight:400;margin-left:12px">'
-    + '<span style="color:var(--accent)">── TJM (€/j, axe gauche)</span>&nbsp;&nbsp;'
-    + '<span style="color:var(--green)">▮ Occupation (%, axe droit)</span>'
-    + '</span></div>';
-  const comboEl = document.createElement('div');
-  buildDualChart(comboEl, pData, pData.map(pd=>pd.d.avgTjm), pData.map(pd=>pd.d.occRate||null));
-  comboDiv.appendChild(comboEl);
-  scroll.appendChild(comboDiv);
-
+  // Retirés le 2026-12-10 (« ne servent plus ») : graphiques « Évolution du Chiffre d'Affaires »
+  // et « Évolution du TJM & Taux d'occupation », bloc « Prochaines échéances — 90 jours » (repris
+  // par « À faire » et la phrase de l'Accueil).
   scroll.appendChild(buildClientTable(curPD, cons, wDays));
-  scroll.appendChild(buildEventsDiv(cons, today));
 
   scroll.scrollTop = prevScrollTop;
 }
@@ -2351,14 +2445,20 @@ function drawMarker(NS, svg, shape, cx, cy, r, color, opacity) {
 // gardé en dehors de la fonction pour survivre aux re-rendus.
 const hiddenChartSeries = new Set();
 
-function buildMultiLineChart(months, series, focusIdx, yDomain) {
+// opts (facultatif) rend le graphique utilisable hors de l'Accueil (suivi de prestation) :
+// hidden = courbes masquées, onFocus(i) / onToggle() = re-rendu après un clic, fmt / fmtAxis =
+// format des valeurs (euros par défaut). Sans opts : état et re-rendu de la page Accueil.
+function buildMultiLineChart(months, series, focusIdx, yDomain, opts = {}) {
+  const hidden   = opts.hidden || hiddenChartSeries;
+  const onFocus  = opts.onFocus || (i => { chartFocusIdx = i; renderStats(); });
+  const onToggle = opts.onToggle || renderStats;
   const container = document.createElement('div');
   const validSeries = series.filter(s => s.values.some(v => v !== null && v !== undefined));
   if (!validSeries.length) {
     container.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:var(--text-base)">Aucune donnée sur cette période</div>`;
     return container;
   }
-  const shownSeries = validSeries.filter(s => !hiddenChartSeries.has(s.label));
+  const shownSeries = validSeries.filter(s => !hidden.has(s.label));
 
   const W = 760, H = 240;
   const PAD = { top: 20, right: 14, bottom: 30, left: 64 };
@@ -2366,8 +2466,8 @@ function buildMultiLineChart(months, series, focusIdx, yDomain) {
   const cH = H - PAD.top  - PAD.bottom;
   const n  = months.length;
 
-  function fmtEuro(v) { return Math.round(v).toLocaleString('fr-FR') + ' €'; }
-  function fmtK(v) { const a = Math.abs(v); return (v<0?'-':'') + (a >= 1000000 ? (a/1000000).toFixed(1)+'M' : a >= 1000 ? Math.round(a/1000)+'k' : Math.round(a)); }
+  const fmtEuro = opts.fmt || (v => Math.round(v).toLocaleString('fr-FR') + ' €');
+  const fmtK = opts.fmtAxis || (v => { const a = Math.abs(v); return (v<0?'-':'') + (a >= 1000000 ? (a/1000000).toFixed(1)+'M' : a >= 1000 ? Math.round(a/1000)+'k' : Math.round(a)); });
 
   let yMax, yMin;
   if (yDomain) {
@@ -2425,7 +2525,7 @@ function buildMultiLineChart(months, series, focusIdx, yDomain) {
     xLabel.setAttribute('fill', isFocus ? 'var(--accent)' : 'var(--text-muted)');
     xLabel.textContent = m.short;
     xLabel.style.cursor = 'pointer';
-    xLabel.addEventListener('click', () => { chartFocusIdx = i; renderStats(); });
+    xLabel.addEventListener('click', () => onFocus(i));
     const titleEl = document.createElementNS(NS, 'title');
     titleEl.textContent = `Afficher les valeurs de ${m.label} dans la légende`;
     xLabel.appendChild(titleEl);
@@ -2482,7 +2582,7 @@ function buildMultiLineChart(months, series, focusIdx, yDomain) {
   const legend = document.createElement('div');
   legend.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px 10px;margin-top:8px;font-size:var(--text-sm)';
   validSeries.forEach(s => {
-    const isHidden = hiddenChartSeries.has(s.label);
+    const isHidden = hidden.has(s.label);
     const curVal   = s.values[focusIdx];
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -2511,295 +2611,14 @@ function buildMultiLineChart(months, series, focusIdx, yDomain) {
     btn.appendChild(textSpan);
 
     btn.addEventListener('click', () => {
-      if (isHidden) hiddenChartSeries.delete(s.label); else hiddenChartSeries.add(s.label);
-      renderStats();
+      if (isHidden) hidden.delete(s.label); else hidden.add(s.label);
+      onToggle();
     });
     legend.appendChild(btn);
   });
   container.appendChild(legend);
 
   return container;
-}
-
-function buildCaChart(container, pData) {
-  const W = 760, H = 200;
-  const PAD = { top: 20, right: 14, bottom: 30, left: 64 };
-  const cW = W - PAD.left - PAD.right;
-  const cH = H - PAD.top  - PAD.bottom;
-  const n  = pData.length;
-
-  const caVals  = pData.map(pd => pd.d.ca || 0);
-  const pipVals = pData.map(pd => pd.d.caPipeline || 0);
-  const msVals  = pData.map(pd => pd.d.masseSalariale || null);
-  const totVals = pData.map((pd, i) => caVals[i] + pipVals[i]);
-
-  const allVals = [...caVals, ...pipVals, ...totVals, ...msVals.filter(v=>v!==null)];
-  if (!allVals.some(v => v > 0)) {
-    container.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:var(--text-base)">Aucune donnée sur cette période</div>`;
-    return;
-  }
-
-  const yMax = Math.max(...allVals) * 1.12 || 1;
-  const barW = Math.max(6, cW / Math.max(n, 1) * 0.35);
-
-  function xPx(i) { return PAD.left + (n > 1 ? i / (n - 1) : 0.5) * cW; }
-  function yPx(v) { return PAD.top + cH * (1 - v / yMax); }
-  function fmtY(v) { return v >= 1000000 ? (v/1000000).toFixed(1)+'M' : v >= 1000 ? Math.round(v/1000)+'k' : Math.round(v); }
-
-  let grid = '', yLabels = '', xLabels = '', bars = '', msLine = '', msDots = '';
-  const nT = 4;
-  for (let t = 0; t <= nT; t++) {
-    const v = yMax * t / nT;
-    const y = yPx(v).toFixed(1);
-    grid    += `<line x1="${PAD.left}" x2="${W-PAD.right}" y1="${y}" y2="${y}" stroke="var(--border)" stroke-width="0.8"/>`;
-    yLabels += `<text x="${PAD.left-5}" y="${y}" text-anchor="end" dominant-baseline="middle" font-size="9" fill="var(--text-muted)">${fmtY(v)}</text>`;
-  }
-
-  pData.forEach((pd, i) => {
-    const x   = xPx(i);
-    const ca  = caVals[i];
-    const pip = pipVals[i];
-    const ms  = msVals[i];
-
-    if (ca > 0) {
-      const yCA = yPx(ca), hCA = H - PAD.bottom - yCA;
-      bars += `<rect x="${(x-barW).toFixed(1)}" y="${yCA.toFixed(1)}" width="${(barW).toFixed(1)}" height="${Math.max(0,hCA).toFixed(1)}" fill="var(--green)" fill-opacity="0.7" rx="2">
-        <title>${pd.label} · CA Confirmé : ${Math.round(ca).toLocaleString('fr-FR')} €</title></rect>`;
-    }
-    if (pip > 0) {
-      const yPip = yPx(ca + pip), hPip = yPx(ca) - yPip;
-      bars += `<rect x="${(x-barW).toFixed(1)}" y="${yPip.toFixed(1)}" width="${(barW).toFixed(1)}" height="${Math.max(0,hPip).toFixed(1)}" fill="var(--blue)" fill-opacity="0.55" rx="2">
-        <title>${pd.label} · CA Pipeline : ${Math.round(pip).toLocaleString('fr-FR')} €</title></rect>`;
-    }
-
-    if (ms !== null) {
-      const yMs = yPx(ms).toFixed(1), xMs = x.toFixed(1);
-      if (i === 0 || msVals[i-1] === null) msLine += `M ${xMs} ${yMs}`;
-      else msLine += ` L ${xMs} ${yMs}`;
-      msDots += `<circle cx="${xMs}" cy="${yMs}" r="3" fill="var(--orange)" stroke="var(--surface)" stroke-width="1.5"><title>${pd.label} · Masse sal. : ${Math.round(ms).toLocaleString('fr-FR')} €</title></circle>`;
-    }
-
-    const label = n <= 12 ? pd.short : (i % Math.ceil(n/8) === 0 ? pd.short : '');
-    if (label) xLabels += `<text x="${x.toFixed(1)}" y="${H-5}" text-anchor="middle" font-size="9" fill="var(--text-muted)">${label}</text>`;
-  });
-
-  container.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;overflow:visible">
-      ${grid}
-      ${bars}
-      ${msLine ? `<path d="${msLine}" fill="none" stroke="var(--orange)" stroke-width="2" stroke-dasharray="5,3" stroke-linejoin="round"/>` : ''}
-      ${msDots}
-      ${yLabels}${xLabels}
-      <line x1="${PAD.left}" x2="${PAD.left}" y1="${PAD.top}" y2="${H-PAD.bottom}" stroke="var(--border)" stroke-width="1"/>
-    </svg>`;
-}
-
-function buildDualChart(container, periods, tjmValues, occValues) {
-  const W = 760, H = 180;
-  const PAD = { top: 14, right: 50, bottom: 30, left: 52 };
-  const cW = W - PAD.left - PAD.right;
-  const cH = H - PAD.top  - PAD.bottom;
-
-  const tjmFiltered = tjmValues.filter(v => v !== null);
-  if (!tjmFiltered.length && !occValues.filter(v=>v!==null).length) {
-    container.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:var(--text-base)">Aucune donnée sur cette période</div>`;
-    return;
-  }
-
-  const tjmMin = tjmFiltered.length ? Math.min(...tjmFiltered) * 0.92 : 0;
-  const tjmMax = tjmFiltered.length ? Math.max(...tjmFiltered) * 1.08 : 1000;
-
-  function xPx(i) { return PAD.left + (periods.length > 1 ? i / (periods.length - 1) : 0.5) * cW; }
-  function tjmY(v) { return PAD.top + cH * (1 - (v - tjmMin) / Math.max(1, tjmMax - tjmMin)); }
-  function occY(v) { return PAD.top + cH * (1 - v / 100); }
-
-  let grid = '', yLeft = '', yRight = '', xLabels = '';
-  const nT = 4;
-  for (let t = 0; t <= nT; t++) {
-    const frac = t / nT;
-    const y    = (PAD.top + cH * (1 - frac)).toFixed(1);
-    const occV = Math.round(frac * 100);
-    const tjmV = Math.round(tjmMin + (tjmMax - tjmMin) * frac);
-    grid   += `<line x1="${PAD.left}" x2="${W-PAD.right}" y1="${y}" y2="${y}" stroke="var(--border)" stroke-width="0.8"/>`;
-    yLeft  += `<text x="${PAD.left-5}" y="${y}" text-anchor="end" dominant-baseline="middle" font-size="9" fill="var(--accent)">${tjmV}</text>`;
-    yRight += `<text x="${W-PAD.right+5}" y="${y}" dominant-baseline="middle" font-size="9" fill="var(--green)">${occV}%</text>`;
-  }
-
-  const barW = Math.max(3, cW / Math.max(periods.length, 1) * 0.55);
-  let bars = '';
-  periods.forEach((pd, i) => {
-    const v = occValues[i];
-    if (v === null) return;
-    const x = xPx(i), y = occY(v), bH = H - PAD.bottom - y;
-    const col = v >= 80 ? 'var(--green)' : v >= 50 ? 'var(--yellow)' : 'var(--text-muted)';
-    bars += `<rect x="${(x - barW/2).toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(0, bH).toFixed(1)}" fill="${col}" fill-opacity="0.22" rx="2"><title>${pd.label}: ${v}%</title></rect>`;
-    if (bH > 14) bars += `<text x="${x.toFixed(1)}" y="${(y-3).toFixed(1)}" text-anchor="middle" font-size="8" fill="${col}" fill-opacity="0.85">${v}%</text>`;
-  });
-
-  let pathSegs = [], dots = '';
-  let prevNull = true;
-  periods.forEach((pd, i) => {
-    const v = tjmValues[i];
-    const x = xPx(i).toFixed(1);
-    const label = periods.length <= 12 ? pd.short : (i % Math.ceil(periods.length/8) === 0 ? pd.short : '');
-    if (label) xLabels += `<text x="${x}" y="${H-5}" text-anchor="middle" font-size="9" fill="var(--text-muted)">${label}</text>`;
-    if (v === null) { prevNull = true; return; }
-    const y = tjmY(v).toFixed(1);
-    pathSegs.push(prevNull ? `M ${x} ${y}` : `L ${x} ${y}`);
-    prevNull = false;
-    dots += `<circle cx="${x}" cy="${y}" r="3" fill="var(--accent)" stroke="var(--surface)" stroke-width="1.5"><title>${pd.label}: ${v} €/j</title></circle>`;
-    dots += `<text x="${x}" y="${(parseFloat(y)-7).toFixed(1)}" text-anchor="middle" font-size="8" fill="var(--accent)" fill-opacity="0.85">${v}€</text>`;
-  });
-
-  container.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;overflow:visible">
-      ${grid}
-      ${bars}
-      <path d="${pathSegs.join(' ')}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round"/>
-      ${dots}
-      ${yLeft}${yRight}${xLabels}
-      <line x1="${PAD.left}" x2="${PAD.left}" y1="${PAD.top}" y2="${H-PAD.bottom}" stroke="var(--border)" stroke-width="1"/>
-      <line x1="${W-PAD.right}" x2="${W-PAD.right}" y1="${PAD.top}" y2="${H-PAD.bottom}" stroke="var(--green)" stroke-width="0.8" stroke-dasharray="3,3"/>
-    </svg>`;
-}
-
-function buildLineChart(container, periods, rawValues, opts = {}) {
-  const W = 760, H = 150;
-  const PAD = { top: 14, right: 14, bottom: 30, left: 48 };
-  const cW  = W - PAD.left - PAD.right;
-  const cH  = H - PAD.top  - PAD.bottom;
-
-  const values = rawValues.filter(v => v !== null);
-  if (!values.length) {
-    container.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:var(--text-base)">Aucune donnée sur cette période</div>`;
-    return;
-  }
-
-  const rawMin = opts.yMin ?? Math.min(...values);
-  const rawMax = opts.yMax ?? Math.max(...values);
-  const pad = (rawMax - rawMin) * 0.15 || rawMin * 0.1 || 10;
-  const yMin = Math.max(opts.yMin ?? -Infinity, rawMin - pad);
-  const yMax = opts.yMax ?? rawMax + pad;
-
-  function xPx(i) { return PAD.left + (periods.length > 1 ? i / (periods.length - 1) : 0.5) * cW; }
-  function yPx(v) { return PAD.top + cH * (1 - (v - yMin) / (yMax - yMin)); }
-
-  let grid = '', xlabels = '', dots = '';
-  const nT = 4;
-  for (let t = 0; t <= nT; t++) {
-    const v = yMin + (yMax - yMin) * t / nT;
-    const y = yPx(v).toFixed(1);
-    grid += `<line x1="${PAD.left}" x2="${W-PAD.right}" y1="${y}" y2="${y}" stroke="var(--border)" stroke-width="0.8"/>
-      <text x="${PAD.left-5}" y="${y}" text-anchor="end" dominant-baseline="middle" font-size="9" fill="var(--text-muted)">${Math.round(v)}</text>`;
-  }
-
-  let pathSegs = [], areaSegs = [], prevI = null;
-  periods.forEach((pd, i) => {
-    const v = rawValues[i];
-    const x = xPx(i).toFixed(1);
-    const label = periods.length <= 12 ? pd.short : (i % Math.ceil(periods.length / 8) === 0 ? pd.short : '');
-    if (label) xlabels += `<text x="${x}" y="${H-5}" text-anchor="middle" font-size="9" fill="var(--text-muted)">${label}</text>`;
-    if (v === null) { prevI = null; return; }
-    const y = yPx(v).toFixed(1);
-    if (prevI === null) {
-      pathSegs.push(`M ${x} ${y}`);
-      areaSegs.push(`M ${x} ${H-PAD.bottom} L ${x} ${y}`);
-    } else {
-      pathSegs.push(`L ${x} ${y}`);
-      areaSegs.push(`L ${x} ${y}`);
-    }
-    if (i === rawValues.length - 1 || rawValues[i+1] === null) {
-      areaSegs.push(`L ${x} ${H-PAD.bottom} Z`);
-    }
-    const col = opts.color || 'var(--accent)';
-    dots += `<circle cx="${x}" cy="${y}" r="3" fill="${col}" stroke="var(--surface)" stroke-width="1.5"><title>${pd.label}: ${Math.round(v)}${opts.unit?' '+opts.unit:''}</title></circle>`;
-    prevI = i;
-  });
-
-  const col = opts.color || 'var(--accent)';
-  container.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;overflow:visible">
-      ${grid}
-      <line x1="${PAD.left}" x2="${PAD.left}" y1="${PAD.top}" y2="${H-PAD.bottom}" stroke="var(--border)" stroke-width="1"/>
-      <path d="${areaSegs.join(' ')}" fill="${col}" fill-opacity="0.08"/>
-      <path d="${pathSegs.join(' ')}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round"/>
-      ${dots}
-      ${xlabels}
-    </svg>`;
-}
-
-// Variante à 2 séries de buildLineChart() ci-dessus — pour comparer une valeur "prévisionnelle"
-// (pointillée) à une valeur "réelle" (pleine) dans le temps. Utilisée par la vue groupée de
-// "Suivre la demande" (CA, staffing) : zéro dépendance externe, contrairement à
-// buildMultiLineChart() qui dépend de l'état de la page Statistiques (hiddenChartSeries,
-// renderStats()) et n'est donc pas réutilisable hors de cette page.
-function buildTwoLineChart(container, periods, seriesA, seriesB, opts = {}) {
-  const W = 760, H = 150;
-  const PAD = { top: 14, right: 14, bottom: 30, left: 48 };
-  const cW  = W - PAD.left - PAD.right;
-  const cH  = H - PAD.top  - PAD.bottom;
-
-  const allValues = [...seriesA.values, ...seriesB.values].filter(v => v !== null && v !== undefined);
-  if (!allValues.length) {
-    container.innerHTML = `<div style="padding:20px;text-align:center;color:var(--text-muted);font-size:var(--text-base)">Aucune donnée sur cette période</div>`;
-    return;
-  }
-
-  const rawMin = opts.yMin ?? Math.min(0, ...allValues);
-  const rawMax = opts.yMax ?? Math.max(...allValues);
-  const pad = (rawMax - rawMin) * 0.15 || rawMax * 0.1 || 10;
-  const yMin = Math.max(opts.yMin ?? -Infinity, rawMin - pad);
-  const yMax = opts.yMax ?? rawMax + pad;
-  // decimals>0 pour une série non-entière (ex: staffing réel en équivalents temps plein, voir
-  // renderSuiviDemandeGroupCharts()) — 0 par défaut (euros, décomptes entiers).
-  const decimals = opts.decimals ?? 0;
-  const fmtVal = v => decimals > 0 ? v.toFixed(decimals) : Math.round(v).toLocaleString('fr-FR');
-
-  function xPx(i) { return PAD.left + (periods.length > 1 ? i / (periods.length - 1) : 0.5) * cW; }
-  function yPx(v) { return PAD.top + cH * (1 - (v - yMin) / (yMax - yMin)); }
-
-  let grid = '', xlabels = '';
-  const nT = 4;
-  for (let t = 0; t <= nT; t++) {
-    const v = yMin + (yMax - yMin) * t / nT;
-    const y = yPx(v).toFixed(1);
-    grid += `<line x1="${PAD.left}" x2="${W-PAD.right}" y1="${y}" y2="${y}" stroke="var(--border)" stroke-width="0.8"/>
-      <text x="${PAD.left-5}" y="${y}" text-anchor="end" dominant-baseline="middle" font-size="9" fill="var(--text-muted)">${fmtVal(v)}</text>`;
-  }
-  periods.forEach((pd, i) => {
-    const x = xPx(i).toFixed(1);
-    const label = periods.length <= 12 ? pd.short : (i % Math.ceil(periods.length / 8) === 0 ? pd.short : '');
-    if (label) xlabels += `<text x="${x}" y="${H-5}" text-anchor="middle" font-size="9" fill="var(--text-muted)">${label}</text>`;
-  });
-
-  function buildLine(series) {
-    let pathSegs = [], dots = '', prevI = null;
-    periods.forEach((pd, i) => {
-      const v = series.values[i];
-      const x = xPx(i).toFixed(1);
-      if (v === null || v === undefined) { prevI = null; return; }
-      const y = yPx(v).toFixed(1);
-      pathSegs.push(prevI === null ? `M ${x} ${y}` : `L ${x} ${y}`);
-      dots += `<circle cx="${x}" cy="${y}" r="2.5" fill="${series.color}" stroke="var(--surface)" stroke-width="1"><title>${series.label} — ${pd.label}: ${fmtVal(v)}${opts.unit ? ' '+opts.unit : ''}</title></circle>`;
-      prevI = i;
-    });
-    const dash = series.dash ? ` stroke-dasharray="${series.dash}"` : '';
-    return `<path d="${pathSegs.join(' ')}" fill="none" stroke="${series.color}" stroke-width="2" stroke-linejoin="round"${dash}/>${dots}`;
-  }
-
-  const legend = `<div style="display:flex;gap:16px;font-size:var(--text-xs);margin-bottom:6px">
-      <span style="color:${seriesA.color}">● ${seriesA.label}</span>
-      <span style="color:${seriesB.color}">● ${seriesB.label}</span>
-    </div>`;
-
-  container.innerHTML = `${legend}
-    <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;overflow:visible">
-      ${grid}
-      <line x1="${PAD.left}" x2="${PAD.left}" y1="${PAD.top}" y2="${H-PAD.bottom}" stroke="var(--border)" stroke-width="1"/>
-      ${buildLine(seriesA)}
-      ${buildLine(seriesB)}
-      ${xlabels}
-    </svg>`;
 }
 
 // ─── FILTER ───────────────────────────────────────────────────────────────────
@@ -3042,6 +2861,9 @@ function addMissionEvent() {
   }
   modalMissionEvents.push({
     id: genId(), type, date,
+    // Pause saisie dans la fiche d'un consultant = pause de ce consultant seulement (décision
+    // 2026-12-10) ; les pauses communes à la prestation se gèrent dans les Réglages.
+    ...(type === 'pause' ? { scope: 'consultant' } : {}),
     ...(type === 'pause' && resumeDate ? { resumeDate } : {}),
   });
   modalMissionEvents.sort((a,b) => a.date.localeCompare(b.date));
@@ -3066,9 +2888,10 @@ function renderMissionEvents() {
     return;
   }
   modalMissionEvents.forEach(e => {
-    // Une pause est un réglage d'entité (voir "Réglages de la prestation") : affichée ici pour
-    // le contexte, mais pas supprimable depuis la modale Prestation individuelle.
-    const delBtn = e.type === 'pause' ? '' :
+    // Une pause COMMUNE est un réglage d'entité (voir "Réglages de la prestation") : affichée ici
+    // pour le contexte, pas supprimable depuis la fiche individuelle. Une pause individuelle
+    // (scope: 'consultant') appartient à ce consultant : supprimable ici.
+    const delBtn = e.type === 'pause' && e.scope !== 'consultant' ? '' :
       `<button class="btn-icon" onclick="removeMissionEvent('${e.id}')" title="Supprimer" aria-label="Supprimer cette modification" style="width:22px;height:22px;font-size:var(--text-sm)">×</button>`;
     tbody.innerHTML += `
       <tr>
@@ -3791,10 +3614,12 @@ function oppCandSteps(opp, cand, slaH) {
   }
   const lastS   = souts[souts.length - 1];
   const decided = cand.status === 'gagnee' || cand.status === 'perdue';
+  // Aide à la relance : envoi parti, pas encore de réponse du client (ni soutenance, ni refus)
+  const waiting = first && !lastS && cand.status === 'en_attente' ? daysBetweenStr(first.date, todayStr()) : 0;
   const steps = [
     { label: 'Envoi', detail: envoi, done: !!first },
-    { label: 'Soutenance', detail: lastS ? `${fmtD(lastS.date)} · ${resultatSoutenanceLabel(lastS.resultat).toLowerCase()}` : 'à venir', done: !!lastS && lastS.resultat !== 'en_attente' },
-    { label: 'Décision', detail: cand.status === 'gagnee' ? 'gagnée' : cand.status === 'perdue' ? 'perdue' : 'à venir', done: decided },
+    { label: 'Soutenance', detail: lastS ? `${fmtD(lastS.date)} · ${resultatSoutenanceLabel(lastS.resultat).toLowerCase()}` : waiting > 0 ? `sans réponse depuis ${waiting} j` : 'à venir', done: !!lastS && lastS.resultat !== 'en_attente' },
+    { label: 'Décision', detail: cand.status === 'gagnee' ? 'gagnée' : cand.status === 'perdue' ? 'perdue' + (cand.refusedAt ? ' le ' + fmtD(cand.refusedAt) : '') : 'à venir', done: decided },
   ];
   const cur = decided ? -1 : steps.findIndex(s => !s.done);
   return `<ol class="of-steps" aria-label="Avancement">${steps.map((s, i) => `
@@ -3837,15 +3662,47 @@ function oppCandCard(opp, cand, fp) {
         </div>
       </div>`;
   } else if (oppFollowForm && oppFollowForm.candId === cand.id && oppFollowForm.kind === 'sout') {
+    // « Demandée le » = réponse positive du client à l'envoi ; « Décision le » seulement si le
+    // résultat est déjà connu (délai de réponse client, INDICATEURS.md)
     mini = `
       <div class="of-mini">
         <span class="form-label">Ajouter une soutenance</span>
         <div class="of-mini-row">
-          <div class="form-group"><label class="form-label" for="of-sout-date">Date</label><input type="date" class="form-input" id="of-sout-date" value="${todayStr()}" /></div>
+          <div class="form-group"><label class="form-label" for="of-sout-requested">Demandée le</label><input type="date" class="form-input" id="of-sout-requested" value="${todayStr()}" /></div>
+          <div class="form-group"><label class="form-label" for="of-sout-date">Date de la soutenance</label><input type="date" class="form-input" id="of-sout-date" value="${todayStr()}" /></div>
           <div class="form-group"><label class="form-label" for="of-sout-resultat">Résultat</label>
-            <select class="form-select" id="of-sout-resultat"><option value="en_attente">En attente</option><option value="validee">Validée</option><option value="refusee">Refusée</option></select></div>
+            <select class="form-select" id="of-sout-resultat" onchange="document.getElementById('of-sout-decided-group').hidden = this.value === 'en_attente'"><option value="en_attente">En attente</option><option value="validee">Validée</option><option value="refusee">Refusée</option></select></div>
+          <div class="form-group" id="of-sout-decided-group" hidden><label class="form-label" for="of-sout-decided">Décision le</label><input type="date" class="form-input" id="of-sout-decided" value="${todayStr()}" /></div>
+        </div>
+        <div class="of-actions">
+          <span class="of-spacer"></span>
           <button class="btn-secondary" onclick="followToggleForm('${cand.id}','sout')">Annuler</button>
           <button class="btn-primary" onclick="followAddSout('${cand.id}')">Enregistrer la soutenance</button>
+        </div>
+      </div>`;
+  } else if (oppFollowForm && oppFollowForm.candId === cand.id && oppFollowForm.kind === 'result') {
+    const pending = lastPendingSout(cand);
+    mini = pending ? `
+      <div class="of-mini">
+        <span class="form-label">Résultat de la soutenance du ${fmtD(pending.date)}</span>
+        <div class="of-mini-row">
+          <div class="form-group"><label class="form-label" for="of-res-resultat">Résultat</label>
+            <select class="form-select" id="of-res-resultat"><option value="validee">Validée</option><option value="refusee">Refusée</option></select></div>
+          <div class="form-group"><label class="form-label" for="of-res-decided">Décision le</label><input type="date" class="form-input" id="of-res-decided" value="${todayStr()}" /></div>
+          <button class="btn-secondary" onclick="followToggleForm('${cand.id}','result')">Annuler</button>
+          <button class="btn-primary" onclick="followSetResult('${cand.id}')">Enregistrer le résultat</button>
+        </div>
+      </div>` : '';
+  } else if (oppFollowForm && oppFollowForm.candId === cand.id && oppFollowForm.kind === 'lost') {
+    // Pré-rempli avec la décision d'une soutenance refusée si elle existe, sinon aujourd'hui
+    const refused = (cand.soutenances || []).filter(s => s.resultat === 'refusee' && s.decidedAt).map(s => s.decidedAt).sort().pop();
+    mini = `
+      <div class="of-mini">
+        <span class="form-label">Marquer la candidature perdue</span>
+        <div class="of-mini-row">
+          <div class="form-group"><label class="form-label" for="of-lost-date">Refus reçu le</label><input type="date" class="form-input" id="of-lost-date" value="${refused || todayStr()}" /></div>
+          <button class="btn-secondary" onclick="followToggleForm('${cand.id}','lost')">Annuler</button>
+          <button class="btn-primary" onclick="followMarkLost('${cand.id}')">Enregistrer le refus</button>
         </div>
       </div>`;
   }
@@ -3857,16 +3714,18 @@ function oppCandCard(opp, cand, fp) {
         <summary>Détail : ${nP} envoi${nP > 1 ? 's' : ''}, ${nS} soutenance${nS > 1 ? 's' : ''}</summary>
         <ul>
           ${(cand.bookPushes || []).map(p => `<li><span>Envoi du ${fmtD(p.date)}${p.time ? ' à ' + p.time : ''}</span><button class="of-link-btn" onclick="followDeletePush('${cand.id}','${p.id}')">Supprimer<span class="visually-hidden"> l'envoi du ${fmtD(p.date)}</span></button></li>`).join('')}
-          ${(cand.soutenances || []).map(s => `<li><span>Soutenance du ${fmtD(s.date)} · ${resultatSoutenanceLabel(s.resultat).toLowerCase()}</span><button class="of-link-btn" onclick="followDeleteSout('${cand.id}','${s.id}')">Supprimer<span class="visually-hidden"> la soutenance du ${fmtD(s.date)}</span></button></li>`).join('')}
+          ${(cand.soutenances || []).map(s => `<li><span>Soutenance du ${fmtD(s.date)}${s.requestedAt ? ` (demandée le ${fmtD(s.requestedAt)})` : ''} · ${resultatSoutenanceLabel(s.resultat).toLowerCase()}${s.decidedAt ? ' le ' + fmtD(s.decidedAt) : ''}</span><button class="of-link-btn" onclick="followDeleteSout('${cand.id}','${s.id}')">Supprimer<span class="visually-hidden"> la soutenance du ${fmtD(s.date)}</span></button></li>`).join('')}
         </ul>
       </details>` : '';
 
   const actions = cand.status === 'en_attente' ? `
         <button class="btn-secondary" onclick="followToggleForm('${cand.id}','push')">Ajouter un envoi</button>
-        <button class="btn-secondary" onclick="followToggleForm('${cand.id}','sout')">Ajouter une soutenance</button>
+        ${lastPendingSout(cand)
+          ? `<button class="btn-secondary" onclick="followToggleForm('${cand.id}','result')">Saisir le résultat</button>`
+          : `<button class="btn-secondary" onclick="followToggleForm('${cand.id}','sout')">Ajouter une soutenance</button>`}
         <span class="of-spacer"></span>
         <button class="btn-secondary" onclick="followRemoveCandidate('${cand.id}')">Retirer</button>
-        <button class="btn-secondary" onclick="followMarkLost('${cand.id}')">Perdue</button>
+        <button class="btn-secondary" onclick="followToggleForm('${cand.id}','lost')">Perdue</button>
         <button class="btn-primary" onclick="followMarkWon('${cand.id}')">Gagnée</button>`
     : cand.status === 'perdue' ? `
         <span class="of-spacer"></span>
@@ -3936,25 +3795,21 @@ function renderOppFollow() {
 
   // ── Indicateurs de l'opportunité (bande du bas, comme le suivi de prestation)
   const fp = oppFirstPush(opp);
-  const allPushes = cands.flatMap(c => c.bookPushes || []);
-  const allSouts  = cands.flatMap(c => c.soutenances || []);
-  const nVal = allSouts.filter(s => s.resultat === 'validee').length;
-  const nRef = allSouts.filter(s => s.resultat === 'refusee').length;
-  const firstPushDate = allPushes.map(p => p.date).sort()[0];
-  const firstSoutDate = allSouts.map(s => s.date).sort()[0];
-  const slaTile = fp.h !== null
-    ? `<div class="stat-value">${fmtHeures(fp.h)}</div><div class="stat-sub">${slaTag(fp.h)}</div>`
-    : !fp.any && opp.receivedAt && opp.status === 'ouvert'
-      ? `<div class="stat-value">—</div><div class="stat-sub">${slaPendingTag(opp)}</div>`
-      : `<div class="stat-value">—</div><div class="stat-sub">${!opp.receivedAt ? 'Heure de réception non renseignée' : fp.any ? 'Heure d\'envoi manquante' : 'Aucun envoi'}</div>`;
+  // Mêmes indicateurs que l'Accueil, limités à cette demande (decisions/accueil-statistiques/)
+  const nSent = cands.filter(c => (c.bookPushes || []).length).length;
+  const nSout = cands.filter(c => (c.soutenances || []).length).length;
+  const nWon  = cands.filter(c => c.status === 'gagnee').length;
   const kpis = `
     <section class="of-kpis" aria-label="Indicateurs de l'opportunité">
       <span class="of-panel-title">Indicateurs de l'opportunité</span>
       <div class="of-kpis-grid">
-        <div class="stat-card"><div class="stat-label-row"><span class="stat-label">Réactivité · 1er envoi</span><span class="ind-tag ind-sla">SLA</span></div>${slaTile}</div>
-        <div class="stat-card"><div class="stat-label-row"><span class="stat-label">Envois de CV/book</span></div><div class="stat-value">${allPushes.length}</div><div class="stat-sub">pour ${cands.length} candidat${cands.length > 1 ? 's' : ''}</div></div>
-        <div class="stat-card"><div class="stat-label-row"><span class="stat-label">Soutenances</span></div><div class="stat-value">${allSouts.length}</div><div class="stat-sub">${nVal} validée${nVal > 1 ? 's' : ''}, ${nRef} refusée${nRef > 1 ? 's' : ''}</div></div>
-        <div class="stat-card"><div class="stat-label-row"><span class="stat-label">Envoi → 1re soutenance</span></div><div class="stat-value">${firstPushDate && firstSoutDate && firstSoutDate >= firstPushDate ? Math.round((new Date(firstSoutDate + 'T00:00:00') - new Date(firstPushDate + 'T00:00:00')) / 86400000) + ' j' : '—'}</div><div class="stat-sub">depuis le 1er envoi</div></div>
+        ${oppReactiviteCard(opp, 'Réactivité · 1er envoi')}
+        ${clientDelaisCard(cands)}
+        <div class="stat-card">
+          <div class="stat-label-row"><span class="stat-label">Entonnoir</span><span class="ind-tag ind-kpi">KPI</span></div>
+          <div class="stat-value">${nSent} → ${nSout} → ${nWon}</div>
+          <div class="stat-sub">candidats envoyés → en soutenance → retenus</div>
+        </div>
       </div>
     </section>`;
 
@@ -3964,23 +3819,27 @@ function renderOppFollow() {
       <span class="status-pill pill-opp-${opp.status}">${opportuniteStatusLabel(opp.status)}</span>
     </div>
     <div class="of-cols">
-      <aside class="of-panel" aria-label="Le besoin">
+      <aside class="of-side" aria-label="Le besoin">
         <span class="of-panel-title">Le besoin</span>
         <dl class="of-kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
         <button class="btn-secondary" onclick="followEditNeed()">Modifier le besoin</button>
         ${statusAction}
       </aside>
-      <div class="of-cands">
-        <div class="of-cands-head">
-          <span class="of-panel-title">Candidats (${cands.length})</span>
-          ${!fp.any ? slaPendingTag(opp) : ''}
-          ${free.length ? `<button class="btn-primary" onclick="followToggleForm(null,'cand')">+ Ajouter un candidat</button>` : ''}
+      <div class="of-main">
+        <div class="of-cands">
+          <div class="of-cands-head">
+            <span class="of-panel-title">Candidats (${cands.length})</span>
+            ${!fp.any ? slaPendingTag(opp) : ''}
+            ${free.length ? `<button class="btn-primary" onclick="followToggleForm(null,'cand')">+ Ajouter un candidat</button>` : ''}
+          </div>
+          ${addForm}
+          ${cands.length ? cands.map(c => oppCandCard(opp, c, fp)).join('') : `<p class="of-empty">Aucun candidat pour l'instant. Objectif : un 1er CV envoyé moins de 4 h après réception.</p>`}
         </div>
-        ${addForm}
-        ${cands.length ? cands.map(c => oppCandCard(opp, c, fp)).join('') : `<p class="of-empty">Aucun candidat pour l'instant. Objectif : un 1er CV envoyé moins de 4 h après réception.</p>`}
+        ${kpis}
+        <div id="sd-opp-journal"></div>
       </div>
-    </div>
-    ${kpis}`;
+    </div>`;
+  renderJournal();
 }
 
 // ── Actions du suivi : toutes enregistrées immédiatement ──
@@ -4032,17 +3891,47 @@ function followDeletePush(candId, pushId) {
   cand.bookPushes = (cand.bookPushes || []).filter(p => p.id !== pushId);
   oppFollowCommit('Envoi supprimé');
 }
+// Refuse la saisie et place le curseur sur le champ fautif (mini-formulaires du suivi)
+function followFieldError(id, msg) {
+  markFieldInvalid(id, msg);
+  showToast(msg, 'error');
+  document.getElementById(id).focus();
+}
 function followAddSout(candId) {
   const cand = S.candidatures.find(c => c.id === candId);
-  clearFieldErrors(['of-sout-date']);
+  clearFieldErrors(['of-sout-requested', 'of-sout-date', 'of-sout-decided']);
+  const requestedAt = document.getElementById('of-sout-requested').value;
   const date = document.getElementById('of-sout-date').value;
   const resultat = document.getElementById('of-sout-resultat').value;
-  if (!date) { markFieldInvalid('of-sout-date'); showToast('Saisissez la date de soutenance', 'error'); document.getElementById('of-sout-date').focus(); return; }
+  const decidedAt = resultat === 'en_attente' ? '' : document.getElementById('of-sout-decided').value;
+  // Dates obligatoires : elles mesurent le délai de réponse du client (INDICATEURS.md)
+  if (!requestedAt) return followFieldError('of-sout-requested', 'Saisissez le jour où le client a demandé la soutenance');
+  if (!date) return followFieldError('of-sout-date', 'Saisissez la date de soutenance');
+  if (requestedAt > date) return followFieldError('of-sout-requested', 'La demande ne peut pas être après la soutenance');
+  if (resultat !== 'en_attente' && !decidedAt) return followFieldError('of-sout-decided', 'Saisissez le jour de la décision');
+  if (decidedAt && decidedAt < date) return followFieldError('of-sout-decided', 'La décision ne peut pas être avant la soutenance');
   cand.soutenances = cand.soutenances || [];
-  cand.soutenances.push({ id: genId(), date, resultat });
+  cand.soutenances.push({ id: genId(), date, resultat, requestedAt, ...(decidedAt ? { decidedAt } : {}) });
   cand.soutenances.sort((a, b) => a.date.localeCompare(b.date));
   oppFollowForm = null;
   oppFollowCommit('Soutenance enregistrée');
+}
+// Dernière soutenance encore sans résultat (« Saisir le résultat »)
+function lastPendingSout(cand) {
+  return (cand.soutenances || []).filter(s => s.resultat === 'en_attente').sort((a, b) => a.date.localeCompare(b.date)).pop() || null;
+}
+function followSetResult(candId) {
+  const cand = S.candidatures.find(c => c.id === candId);
+  const s = cand && lastPendingSout(cand);
+  if (!s) return;
+  clearFieldErrors(['of-res-decided']);
+  const decidedAt = document.getElementById('of-res-decided').value;
+  if (!decidedAt) return followFieldError('of-res-decided', 'Saisissez le jour de la décision');
+  if (decidedAt < s.date) return followFieldError('of-res-decided', 'La décision ne peut pas être avant la soutenance');
+  s.resultat = document.getElementById('of-res-resultat').value;
+  s.decidedAt = decidedAt;
+  oppFollowForm = null;
+  oppFollowCommit('Résultat enregistré');
 }
 function followDeleteSout(candId, soutId) {
   if (!confirm('Supprimer cette soutenance ?')) return;
@@ -4053,14 +3942,22 @@ function followDeleteSout(candId, soutId) {
 function followMarkLost(candId) {
   const cand = S.candidatures.find(c => c.id === candId);
   if (!cand) return;
+  clearFieldErrors(['of-lost-date']);
+  const refusedAt = document.getElementById('of-lost-date').value;
+  const firstPush = (cand.bookPushes || []).map(p => p.date).sort()[0];
+  if (!refusedAt) return followFieldError('of-lost-date', 'Saisissez le jour du refus');
+  if (firstPush && refusedAt < firstPush) return followFieldError('of-lost-date', 'Le refus ne peut pas être avant le 1er envoi');
   cand.status = 'perdue';
+  cand.refusedAt = refusedAt;
   recomputeOpportuniteStatus(cand.opportuniteId);
+  oppFollowForm = null;
   oppFollowCommit('Candidature marquée perdue');
 }
 function followReopen(candId) {
   const cand = S.candidatures.find(c => c.id === candId);
   if (!cand) return;
   cand.status = 'en_attente';
+  delete cand.refusedAt;
   recomputeOpportuniteStatus(cand.opportuniteId);
   oppFollowCommit('Candidature remise en attente');
 }
@@ -4076,6 +3973,16 @@ function followEditNeed() {
   oppReturnToFollowId = opp.id;
   closeSuiviDemande();
   openOpportuniteModal(opp);
+}
+// Lien du journal « Renseigner la réception » : ouvre le besoin de cette opportunité, curseur
+// dans « Demande reçue le », puis retour à son suivi (comme « Modifier le besoin »)
+function journalEditReception(oppId) {
+  const opp = S.opportunites.find(o => o.id === oppId);
+  if (!opp) return;
+  oppReturnToFollowId = opp.id;
+  closeSuiviDemande();
+  openOpportuniteModal(opp);
+  document.getElementById('of-received')?.focus();
 }
 function followOpenPrestation(prestId) {
   const prest = S.prestations.find(p => p.id === prestId);
@@ -4119,6 +4026,412 @@ function followMarkWon(candId) {
   prestModalSnapshot = prestFormState();
 }
 
+// ─── SUIVI D'UNE PRESTATION — même gabarit que le suivi d'opportunité ─────────
+// decisions/refonte-modale-opportunite/ (étape 2) : en-tête (ce qui vaut pour toute la
+// prestation), « La prestation » en lecture à gauche, une carte par consultant à droite, puis
+// indicateurs, graphiques et chronologie en bas (renderSuiviDemandeGroupKpis/Charts/Timeline,
+// inchangés). Fin, relais, pause et absences se lisent PAR CONSULTANT. Les actions rapides
+// (prolonger, pause, reprise, sortie anticipée) sont enregistrées immédiatement.
+let prestFollowForm = null; // { prestId, kind: 'prolong' | 'sortie' | 'pause' | 'reprise' }
+
+// Opportunité d'origine d'une prestation : lien direct (opportuniteId) ou, à défaut, via la
+// candidature gagnée qui pointe vers elle (prestationId) — les deux existent dans les données.
+function prestOriginOpp(p) {
+  const id = p.opportuniteId || S.candidatures.find(c => c.prestationId === p.id)?.opportuniteId;
+  return id ? (S.opportunites.find(o => o.id === id) || null) : null;
+}
+function prestOriginOpps(prests) {
+  return [...new Map(prests.map(prestOriginOpp).filter(Boolean).map(o => [o.id, o])).values()];
+}
+
+function prestFollowPrests() {
+  if (!suiviDemandeGroupEntity) return [];
+  return prestationsForEntity(suiviDemandeGroupEntity.client, suiviDemandeGroupEntity.clientService);
+}
+function addMonthsStr(dateStr, n) {
+  const d = new Date(dateStr + 'T00:00:00'); d.setMonth(d.getMonth() + n);
+  return localDateStr(d);
+}
+function daysBetweenStr(a, b) { return Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000); }
+
+// Étiquette fin + relais d'un consultant — rejoint le SLA intercontrat (INDICATEURS.md) :
+// relais assuré (une autre mission prend la suite), en placement (candidature en attente),
+// sans relais (alerte dans l'horizon des 3 mois).
+function prestEndTag(p) {
+  const end = effectiveEnd(p), today = todayStr();
+  if (!end || end < today) return '';
+  const days = daysBetweenStr(today, end);
+  const covered = S.prestations.some(q => q.consultantId === p.consultantId && q.id !== p.id && effectiveEnd(q) > end);
+  const placing = S.candidatures.some(cd => cd.consultantId === p.consultantId && cd.status === 'en_attente');
+  const when = days === 0 ? 'Fin aujourd\'hui' : `Fin dans ${days} j`;
+  if (covered) return `<span class="status-pill pill-cand-gagnee">${when} · relais assuré</span>`;
+  if (placing) return `<span class="status-pill pill-arrivee">${when} · relais en placement</span>`;
+  if (days <= INTERCONTRAT_HORIZON_J) return `<span class="status-pill pill-cand-perdue">${when} · sans relais</span>`;
+  return `<span class="status-pill pill-terminee">${when}</span>`;
+}
+
+// Avancement : Démarrage → En mission / Pause client → Fin (prévue, prolongée ou anticipée)
+function prestSteps(p, cons) {
+  const today = todayStr(), end = effectiveEnd(p);
+  const started = p.startDate <= today, done = end && end < today;
+  const pause = activePause(p, today);
+  const total = end ? daysBetweenStr(p.startDate, end) + 1 : null;
+  const abs = absenceDaysTotal(p, cons), pds = pauseDaysTotal(p);
+  const extras = [abs ? `${fmtDaysCount(abs)} j d'absence` : '', pds ? `${pds} j de pause` : ''].filter(Boolean).join(' · ');
+  const endEvt = lastEndEvent(p);
+  const middle = pause
+    ? { label: 'Pause client', detail: `depuis le ${fmtD(pause.date)}${pause.resumeDate ? ' · reprise le ' + fmtD(pause.resumeDate) : ''}${pause.scope === 'consultant' ? '' : ' · toute la prestation'}` }
+    : { label: 'En mission', detail: done ? `${total} j${extras ? ' · ' + extras : ''}` : started ? `jour ${daysBetweenStr(p.startDate, today) + 1}${total ? ' sur ' + total : ''}${extras ? ' · ' + extras : ''}` : 'à venir' };
+  const steps = [
+    { label: 'Démarrage', detail: fmtD(p.startDate), done: started },
+    { ...middle, done },
+    { label: endEvt?.type === 'prolongation' ? 'Fin prolongée' : endEvt?.type === 'sortie_anticipee' ? 'Sortie anticipée' : 'Fin prévue', detail: end ? fmtD(end) : 'non définie', done },
+  ];
+  const cur = done ? -1 : started ? 1 : 0;
+  return `<ol class="of-steps" aria-label="Avancement de la mission">${steps.map((s, i) => `
+      <li class="of-step${s.done ? ' is-done' : i === cur ? ' is-current' : ''}"${i === cur ? ' aria-current="step"' : ''}>
+        <span class="of-dot" aria-hidden="true"></span>
+        <span class="of-step-txt"><b>${s.label}</b><span>${s.detail}</span></span>
+      </li>`).join('')}</ol>`;
+}
+
+function prestMiniForm(p) {
+  if (!prestFollowForm || prestFollowForm.prestId !== p.id) return '';
+  const end = effectiveEnd(p) || todayStr();
+  const k = prestFollowForm.kind;
+  const field = (id, label, type, value) => `<div class="form-group"><label class="form-label" for="${id}">${label}</label><input type="${type}" class="form-input" id="${id}" value="${value}" /></div>`;
+  const forms = {
+    prolong: ['Prolonger la mission', field('pf-date', 'Nouvelle date de fin', 'date', addMonthsStr(end, 3)), 'Enregistrer la prolongation'],
+    sortie:  ['Sortie anticipée', field('pf-date', 'Date de sortie', 'date', todayStr()), 'Enregistrer la sortie'],
+    pause:   ['Mettre en pause ce consultant', field('pf-date', 'Début de la pause', 'date', todayStr()) + field('pf-resume', 'Reprise prévue (facultatif)', 'date', ''), 'Enregistrer la pause'],
+    reprise: ['Reprendre la mission', field('pf-date', 'Date de reprise', 'date', todayStr()), 'Enregistrer la reprise'],
+  };
+  const [title, fields, save] = forms[k];
+  return `
+      <div class="of-mini">
+        <span class="form-label">${title}</span>
+        <div class="of-mini-row">
+          ${fields}
+          <button class="btn-secondary" onclick="prestToggleForm('${p.id}','${k}')">Annuler</button>
+          <button class="btn-primary" onclick="prestSubmitForm('${p.id}')">${save}</button>
+        </div>
+      </div>`;
+}
+
+function prestCard(p) {
+  const cons = S.consultants.find(c => c.id === p.consultantId);
+  const name = cons ? cons.name : 'Consultant supprimé';
+  const today = todayStr();
+  const st = p.startDate > today ? 'a_venir' : prestationStatus(p);
+  const stTag = st === 'a_venir' ? '<span class="status-pill pill-cand-en_attente">À venir</span>'
+    : `<span class="status-pill pill-${st}">${statusLabel(st)}</span>`;
+  const color = cons ? consColor(cons.id) : 'var(--neutral)';
+  const nature = p.nature || 'mission';
+  const price = nature === 'forfait' ? (p.prixForfait ? `forfait ${p.prixForfait.toLocaleString('fr-FR')} €` : 'forfait')
+    : nature === 'projet_interne' ? 'projet interne' : (currentTjm(p) ? `${currentTjm(p).toLocaleString('fr-FR')} €/j` : '');
+  const pause = activePause(p, today);
+  const actions = st === 'terminee' ? `
+        <button class="btn-secondary" onclick="editConsultantFromSuiviDemande('${p.id}')">Modifier la mission</button>` : `
+        <button class="btn-secondary" onclick="editConsultantFromSuiviDemande('${p.id}')">Modifier la mission</button>
+        <span class="of-spacer"></span>
+        ${!pause ? `<button class="btn-secondary" onclick="prestToggleForm('${p.id}','pause')">Mettre en pause</button>`
+          : pause.scope === 'consultant' ? `<button class="btn-secondary" onclick="prestToggleForm('${p.id}','reprise')">Reprendre</button>`
+          : `<span class="of-muted">Pause de toute la prestation : reprise dans les Réglages</span>`}
+        <button class="btn-secondary" onclick="prestToggleForm('${p.id}','sortie')">Sortie anticipée</button>
+        <button class="btn-primary" onclick="prestToggleForm('${p.id}','prolong')">Prolonger</button>`;
+  return `
+    <article class="of-panel" aria-label="Consultant ${name}">
+      <div class="of-cand-top">
+        <span class="avatar" aria-hidden="true" style="background:${color}22;color:${color}">${cons ? initials(cons.name) : '?'}</span>
+        <div class="of-cand-name"><strong>${name}</strong><small>${[p.titre || cons?.role, price, p.fte && p.fte < 5 ? p.fte + '/5' : ''].filter(Boolean).join(' · ')}</small></div>
+        ${stTag}
+        ${prestEndTag(p)}
+      </div>
+      ${prestSteps(p, cons)}
+      ${prestMiniForm(p)}
+      <div class="of-actions">${actions}</div>
+    </article>`;
+}
+
+function renderPrestFollow() {
+  const prests = prestFollowPrests();
+  if (!prests.length) {
+    ['sd-prest-head', 'sd-prest-side', 'sd-prest-cards'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+    return;
+  }
+  const today = todayStr();
+  const ref = prests[0];
+  const commercial = S.commerciaux.find(c => c.id === ref.commercialId);
+  const nature = ref.nature || 'mission';
+  document.getElementById('suivi-demande-title').textContent = ref.client + (ref.clientService ? ' · ' + ref.clientService : '');
+
+  // En-tête : uniquement ce qui vaut pour toute la prestation — la répartition des consultants
+  const states = prests.map(p => p.startDate > today ? 'a_venir' : prestationStatus(p));
+  const count = s => states.filter(x => x === s).length;
+  const pill = (s, cls, one, many) => { const n = count(s); return n ? `<span class="status-pill ${cls}">${n} ${n > 1 ? many : one}</span>` : ''; };
+  const opps = prestOriginOpps(prests);
+  const sub = [natureLabel(nature), commercial?.name, opps.length ? `issue de l'opportunité « ${opps.map(o => o.titre || o.client).join(' », « ')} »` : 'créée directement'].filter(Boolean).join(' · ');
+
+  const minStart = prests.reduce((m, p) => (!m || p.startDate < m) ? p.startDate : m, null);
+  const maxEnd = prests.reduce((m, p) => { const e = effectiveEnd(p); return (!m || e > m) ? e : m; }, null);
+  const several = new Set(prests.map(p => p.startDate + effectiveEnd(p))).size > 1;
+  const joursRestants = Math.round((new Date(maxEnd + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000);
+  const kv = [
+    ['Client', ref.client + (ref.clientService ? ' · ' + ref.clientService : '')],
+    ['Nature', natureLabel(nature)],
+    ['Commercial', commercial?.name],
+    ['Période', `${fmtD(minStart)} → ${fmtD(maxEnd)}<br><small class="of-muted">${[several ? 'selon le consultant' : '', joursRestants >= 0 ? `${joursRestants} jour${joursRestants > 1 ? 's' : ''} restant${joursRestants > 1 ? 's' : ''}` : 'terminée'].filter(Boolean).join(' · ')}</small>`],
+    ['Limite d\'UO', ref.limiteUOAn ? `${ref.limiteUOAn} j / an` : 'Aucune'],
+  ].filter(([, v]) => v);
+
+  // Cartes : missions actives par date de fin, puis terminées
+  const sorted = prests.slice().sort((a, b) => {
+    const ta = effectiveEnd(a) < today, tb = effectiveEnd(b) < today;
+    return ta !== tb ? (ta ? 1 : -1) : (effectiveEnd(a) || '').localeCompare(effectiveEnd(b) || '');
+  });
+
+  // Trois zones remplies séparément : indicateurs, graphiques et journal (même colonne de droite,
+  // index.html) ne sont pas redessinés à chaque ouverture d'une action rapide
+  document.getElementById('sd-prest-head').innerHTML = `
+      <span class="of-head-sub">${sub}</span>
+      ${pill('en_cours', 'pill-en_cours', 'consultant en cours', 'consultants en cours')}
+      ${pill('en_pause', 'pill-en_pause', 'consultant en pause', 'consultants en pause')}
+      ${pill('a_venir', 'pill-cand-en_attente', 'consultant à venir', 'consultants à venir')}
+      ${pill('terminee', 'pill-terminee', 'mission terminée', 'missions terminées')}`;
+  document.getElementById('sd-prest-side').innerHTML = `
+      <span class="of-panel-title">La prestation</span>
+      <dl class="of-kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      <button class="btn-secondary" onclick="openReglagesFromSuiviDemande()">Réglages de la prestation</button>
+      ${opps.map(o => `<button class="btn-secondary" onclick="viewOriginOpportunite('${o.id}')">Voir l'opportunité d'origine</button>`).join('')}`;
+  document.getElementById('sd-prest-cards').innerHTML = `
+      <div class="of-cands-head"><span class="of-panel-title">Consultants staffés (${prests.length})</span></div>
+      ${sorted.map(prestCard).join('')}`;
+}
+
+// Redessine tout le suivi (cartes + indicateurs, graphiques, chronologie du bas)
+function refreshPrestFollow() {
+  const prests = prestFollowPrests();
+  renderPrestFollow();
+  if (!prests.length) return;
+  renderSuiviDemandeGroupKpis(prests);
+  renderSuiviDemandeGroupCharts(prests);
+  renderJournal(); // remplace la frise (renderSuiviDemandeGroupTimeline) dans #sd-timeline
+}
+
+function prestToggleForm(prestId, kind) {
+  const same = prestFollowForm && prestFollowForm.prestId === prestId && prestFollowForm.kind === kind;
+  prestFollowForm = same ? null : { prestId, kind };
+  renderPrestFollow();
+  const first = document.querySelector('#sd-prest-follow .of-mini input');
+  if (first) first.focus();
+}
+
+// Valide et enregistre l'action rapide ouverte — mêmes règles de dates que la fiche Prestation
+function prestSubmitForm(prestId) {
+  const p = S.prestations.find(x => x.id === prestId);
+  if (!p || !prestFollowForm) return;
+  const k = prestFollowForm.kind;
+  const date = document.getElementById('pf-date').value;
+  const end = effectiveEnd(p);
+  const fail = (msg) => { markFieldInvalid('pf-date', msg); showToast(msg, 'error'); document.getElementById('pf-date').focus(); };
+  clearFieldErrors(['pf-date', 'pf-resume']);
+  if (!date) return fail('Saisissez une date.');
+  p.missionEvents = p.missionEvents || [];
+  let msg;
+  if (k === 'prolong') {
+    if (end && date <= end) return fail(`La nouvelle fin doit être après le ${fmtD(end)}.`);
+    p.missionEvents.push({ id: genId(), type: 'prolongation', date });
+    msg = 'Prolongation enregistrée';
+  } else if (k === 'sortie') {
+    if (date < p.startDate) return fail('La sortie ne peut pas précéder le démarrage.');
+    if (end && date >= end) return fail(`La sortie anticipée doit être avant la fin prévue (${fmtD(end)}).`);
+    p.missionEvents.push({ id: genId(), type: 'sortie_anticipee', date });
+    msg = 'Sortie anticipée enregistrée';
+  } else if (k === 'pause') {
+    const resume = document.getElementById('pf-resume').value;
+    if (date < p.startDate || (end && date > end)) return fail('La pause doit commencer pendant la mission.');
+    if (resume && resume <= date) { markFieldInvalid('pf-resume'); showToast('La reprise doit être après le début de la pause', 'error'); return; }
+    // Pause de CE consultant seulement (scope) : les Réglages ne gèrent que les pauses communes
+    p.missionEvents.push({ id: genId(), type: 'pause', date, scope: 'consultant', ...(resume ? { resumeDate: resume } : {}) });
+    msg = 'Pause enregistrée';
+  } else if (k === 'reprise') {
+    // Seule une pause individuelle se reprend ici ; une pause commune se gère dans les Réglages
+    // (sinon sa copie modifiée sur ce consultant entrerait en doublon au prochain enregistrement).
+    const pause = activePause(p, todayStr());
+    if (!pause || pause.scope !== 'consultant') { prestFollowForm = null; renderPrestFollow(); return; }
+    if (date <= pause.date) return fail(`La reprise doit être après le début de la pause (${fmtD(pause.date)}).`);
+    pause.resumeDate = date;
+    msg = 'Reprise enregistrée';
+  }
+  p.missionEvents.sort((a, b) => a.date.localeCompare(b.date));
+  prestFollowForm = null;
+  save(); render(); refreshPrestFollow();
+  showToast(msg, 'success');
+}
+
+// ─── JOURNAL — remplace la frise dans les deux suivis (décision du 2026-12-10) ─
+// Une liste datée, du plus récent au plus ancien, groupée par mois (« À venir » en tête) : type
+// d'événement écrit en clair, personne concernée, détail court, filtre par personne. Seuls des
+// événements réellement datés y figurent (la date de DÉCISION d'une prolongation ou d'un gain
+// n'est pas enregistrée : on montre la date d'effet). Les périodes de chacun se regardent dans
+// le Gantt (« Voir dans le Gantt »). Les lignes « toute la demande » (p: 'all') restent visibles
+// quel que soit le filtre.
+let journalFilter = 'all';
+
+// Événements de l'avant-gain : demande reçue, envois, soutenances (une ou plusieurs opportunités)
+function journalOppEvents(opps) {
+  const ev = [];
+  opps.forEach(opp => {
+    if (opp.receivedAt) ev.push({ at: opp.receivedAt, p: 'all', type: 'Demande reçue', who: opp.client + (opp.titre ? ' · ' + opp.titre : '') });
+    else if (opp.createdAt) ev.push({ at: opp.createdAt, p: 'all', type: 'Demande saisie', who: opp.client + (opp.titre ? ' · ' + opp.titre : ''), detail: 'date de réception inconnue, réactivité non mesurée',
+      action: { label: 'Renseigner la réception', onclick: `journalEditReception('${opp.id}')` } });
+    const fp = oppFirstPush(opp);
+    S.candidatures.filter(c => c.opportuniteId === opp.id).forEach(c => {
+      const who = S.consultants.find(x => x.id === c.consultantId)?.name || 'Consultant supprimé';
+      (c.bookPushes || []).forEach(pu => {
+        const isFirst = fp.first && fp.first.p.id === pu.id && fp.h !== null;
+        ev.push({ at: pu.date + (pu.time ? 'T' + pu.time : ''), p: c.consultantId, type: 'Envoi de CV', mark: 'envoi', who,
+          detail: isFirst ? `1er envoi : ${fmtHeures(fp.h)} · SLA ${fp.h <= REACTIVITE_OBJECTIF_H ? 'tenu' : 'dépassé'}` : '' });
+      });
+      (c.soutenances || []).forEach(s => {
+        const label = s.resultat === 'validee' ? 'Soutenance validée' : s.resultat === 'refusee' ? 'Soutenance refusée' : 'Soutenance';
+        const mark = s.resultat === 'validee' ? 'ok' : s.resultat === 'refusee' ? 'ko' : '';
+        if (s.requestedAt) ev.push({ at: s.requestedAt, p: c.consultantId, type: 'Soutenance demandée', who, detail: `par le client, pour le ${fmtD(s.date)}` });
+        if (s.decidedAt) {
+          // Résultat daté : l'entretien et la décision sont deux lignes, chacune à son jour
+          ev.push({ at: s.date, p: c.consultantId, type: 'Soutenance', who, detail: '' });
+          ev.push({ at: s.decidedAt, p: c.consultantId, type: label, mark, who, detail: `décision ${daysBetweenStr(s.date, s.decidedAt)} j après la soutenance` });
+        } else {
+          ev.push({ at: s.date, p: c.consultantId, type: label, mark, who,
+            detail: s.resultat === 'en_attente' ? 'résultat en attente' : (c.status === 'perdue' && s.resultat === 'refusee' && !c.refusedAt ? 'candidat non retenu' : '') });
+        }
+      });
+      if (c.refusedAt) ev.push({ at: c.refusedAt, p: c.consultantId, type: 'Refus du client', mark: 'ko', who, detail: 'candidat non retenu' });
+    });
+  });
+  return ev;
+}
+
+// Événements de mission : démarrage, absences, pauses et reprises, fin (prévue, prolongée, anticipée)
+function journalPrestEvents(prests) {
+  const ev = [];
+  const commonPauses = new Set();
+  prests.forEach(p => {
+    const cons = S.consultants.find(x => x.id === p.consultantId);
+    const who = cons ? cons.name : 'Consultant supprimé';
+    const opp = prestOriginOpp(p);
+    ev.push({ at: p.startDate, p: p.consultantId, type: 'Démarrage', mark: 'ok', who,
+      detail: opp ? `issu de l'opportunité « ${opp.titre || opp.client} »` : 'ajouté directement à la prestation' });
+    const end = effectiveEnd(p);
+    (cons?.absences || []).filter(a => a.endDate >= p.startDate && (!end || a.startDate <= end)).forEach(a => {
+      const n = a.period ? 0.5 : daysBetweenStr(a.startDate, a.endDate) + 1;
+      ev.push({ at: a.startDate, p: p.consultantId, type: 'Absence', who,
+        detail: a.period ? `demi-journée (${a.period === 'matin' ? 'matin' : 'après-midi'})` : a.startDate === a.endDate ? '1 j' : `du ${fmtD(a.startDate)} au ${fmtD(a.endDate)} · ${fmtDaysCount(n)} j` });
+    });
+    (p.missionEvents || []).filter(e => e.type === 'pause').forEach(e => {
+      const individual = e.scope === 'consultant';
+      // Une pause commune est copiée sur chaque consultant : une seule ligne « toute la prestation »
+      if (!individual) { if (commonPauses.has(e.date)) return; commonPauses.add(e.date); }
+      const pKey = individual ? p.consultantId : 'all';
+      const whoP = individual ? who : 'Toute la prestation';
+      ev.push({ at: e.date, p: pKey, type: 'Pause client', mark: 'pause', who: whoP,
+        detail: `${individual ? 'pause individuelle' : 'pause commune'}${e.resumeDate ? ' · reprise ' + (e.resumeDate > todayStr() ? 'prévue ' : '') + 'le ' + fmtD(e.resumeDate) : ' · reprise non connue'}` });
+      if (e.resumeDate) ev.push({ at: e.resumeDate, p: pKey, type: e.resumeDate > todayStr() ? 'Reprise prévue' : 'Reprise', mark: 'pause', who: whoP, detail: 'fin de la pause' });
+    });
+    if (end) {
+      const endEvt = lastEndEvent(p);
+      const future = end > todayStr();
+      const type = endEvt?.type === 'sortie_anticipee' ? 'Sortie anticipée' : endEvt?.type === 'prolongation' ? (future ? 'Fin prolongée' : 'Fin de mission (prolongée)') : (future ? 'Fin prévue' : 'Fin de mission');
+      ev.push({ at: end, p: p.consultantId, type, mark: 'fin', who,
+        detail: endEvt ? `fin initiale le ${fmtD(p.endDate)}` : '' });
+    }
+  });
+  return ev;
+}
+
+function journalHtml(events, people) {
+  const today = todayStr();
+  const visible = events.filter(e => journalFilter === 'all' || e.p === 'all' || e.p === journalFilter);
+  visible.sort((a, b) => b.at.localeCompare(a.at));
+  // Groupes : « À venir » puis un groupe par mois, du plus récent au plus ancien
+  const groups = [];
+  visible.forEach(e => {
+    const key = e.at.slice(0, 10) > today ? 'À venir'
+      : new Date(e.at.slice(0, 10) + 'T00:00:00').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+    let g = groups.find(x => x.key === key);
+    if (!g) groups.push(g = { key, rows: [] });
+    g.rows.push(e);
+  });
+  const when = e => e.at.length > 10 ? `${fmtD(e.at.slice(0, 10))} · ${e.at.slice(11, 16)}` : fmtD(e.at);
+  const filters = people.length > 1 ? `
+      <div class="filter-track journal-filters" role="group" aria-label="Filtrer le journal par personne">
+        <button type="button" class="filter-btn${journalFilter === 'all' ? ' active' : ''}" aria-pressed="${journalFilter === 'all'}" onclick="setJournalFilter('all')">Tous</button>
+        ${people.map(pp => `<button type="button" class="filter-btn${journalFilter === pp.id ? ' active' : ''}" aria-pressed="${journalFilter === pp.id}" onclick="setJournalFilter('${pp.id}')">${pp.label}</button>`).join('')}
+      </div>` : '';
+  const onlyCommon = journalFilter !== 'all' && !visible.some(e => e.p !== 'all');
+  return `
+    <section class="journal" aria-label="Journal">
+      <div class="journal-head">
+        <span class="of-panel-title">Journal</span>
+        <button class="btn-secondary" onclick="journalOpenGantt()">Voir dans le Gantt</button>
+      </div>
+      ${filters}
+      ${groups.map(g => `
+        <div class="j-group">
+          <h4 class="j-month">${g.key}</h4>
+          <ol class="j-list">${g.rows.map(e => `
+            <li class="j-row">
+              <time datetime="${e.at}">${when(e)}</time>
+              <div class="j-body">
+                <span class="j-type"><span class="j-mark${e.mark ? ' ' + e.mark : ''}" aria-hidden="true"></span>${e.type}</span>
+                <span>${e.who}</span>
+                ${e.detail ? `<span class="j-detail">${e.detail}</span>` : ''}
+                ${e.action ? `<button type="button" class="of-link-btn" onclick="${e.action.onclick}">${e.action.label}</button>` : ''}
+              </div>
+            </li>`).join('')}</ol>
+        </div>`).join('')}
+      ${!visible.length || onlyCommon ? `<p class="of-empty">Aucun événement pour cette personne pour l'instant.</p>` : ''}
+    </section>`;
+}
+
+// Remplit le journal du suivi ouvert : opportunité (avant-gain) ou prestation (toute l'histoire)
+function renderJournal() {
+  const followOppNow = followOpp();
+  if (followOppNow && !suiviDemandeGroupEntity) {
+    const el = document.getElementById('sd-opp-journal');
+    if (!el) return;
+    const people = S.candidatures.filter(c => c.opportuniteId === followOppNow.id)
+      .map(c => ({ id: c.consultantId, label: S.consultants.find(x => x.id === c.consultantId)?.name || 'Consultant supprimé' }));
+    el.innerHTML = journalHtml(journalOppEvents([followOppNow]), people);
+    return;
+  }
+  const prests = prestFollowPrests();
+  const el = document.getElementById('sd-timeline');
+  if (!prests.length || !el) return;
+  const opps = prestOriginOpps(prests);
+  const staffed = new Set(prests.map(p => p.consultantId));
+  const people = [
+    ...[...staffed].map(id => ({ id, label: S.consultants.find(x => x.id === id)?.name || 'Consultant supprimé' })),
+    // Candidats non retenus des opportunités d'origine : filtrables, signalés comme tels
+    ...[...new Set(S.candidatures.filter(c => opps.some(o => o.id === c.opportuniteId) && !staffed.has(c.consultantId)).map(c => c.consultantId))]
+      .map(id => ({ id, label: (S.consultants.find(x => x.id === id)?.name || 'Consultant supprimé') + ', non retenu' })),
+  ];
+  el.innerHTML = journalHtml([...journalOppEvents(opps), ...journalPrestEvents(prests)], people);
+}
+
+function setJournalFilter(key) {
+  journalFilter = key;
+  renderJournal();
+}
+
+// Les périodes de chacun se lisent dans la Timeline Gantt (vue par client). Pas encore de filtre
+// sur un seul client dans le Gantt : la ligne du client y est visible parmi les autres.
+function journalOpenGantt() {
+  closeSuiviDemande();
+  switchView('gantt');
+  setViewMode('clients');
+}
+
 // ─── RÉGLAGES DE LA PRESTATION — entité (client+clientService), réglages partagés par tous
 // les consultants staffés dessus (voir decisions/vue-prestation-macro-micro/). Toujours ouverte
 // depuis "Suivre la demande" (mode groupé) — ferme celle-ci avant, la rouvre après
@@ -4147,11 +4460,12 @@ function openPrestationReglagesModal(client, clientService) {
   document.getElementById('pr-uo').value = ref.limiteUOAn || '';
   populateCommercialSelect('pr-commercial', ref.commercialId || '');
 
-  // Fusionne les pauses déjà présentes (en théorie identiques sur chaque enregistrement frère,
-  // du fait de la propagation) — dédupliquées par date d'effet.
+  // Fusionne les pauses COMMUNES déjà présentes (en théorie identiques sur chaque enregistrement
+  // frère, du fait de la propagation) — dédupliquées par date d'effet. Les pauses individuelles
+  // (scope: 'consultant', posées depuis la carte ou la fiche d'un consultant) n'y figurent pas.
   const seen = new Set();
   modalPrestationReglagesPauses = [];
-  siblings.forEach(p => (p.missionEvents || []).filter(e => e.type === 'pause').forEach(e => {
+  siblings.forEach(p => (p.missionEvents || []).filter(e => e.type === 'pause' && e.scope !== 'consultant').forEach(e => {
     if (seen.has(e.date)) return;
     seen.add(e.date);
     modalPrestationReglagesPauses.push({ ...e });
@@ -4231,8 +4545,9 @@ function savePrestationReglages() {
     p.nature         = nature;
     p.limiteUOAn     = limiteUOAn;
     p.commercialId   = commercialId;
-    const kept = (p.missionEvents || []).filter(e => e.type !== 'pause');
-    p.missionEvents = [...kept, ...pauses].sort((a, b) => a.date.localeCompare(b.date));
+    // Ne réécrit que les pauses communes : les pauses individuelles de chaque consultant restent
+    const kept = (p.missionEvents || []).filter(e => e.type !== 'pause' || e.scope === 'consultant');
+    p.missionEvents = [...kept, ...pauses.map(e => ({ ...e }))].sort((a, b) => a.date.localeCompare(b.date));
   });
   save();
   closeModal('prestation-reglages-overlay');
@@ -4295,6 +4610,7 @@ function openSuiviDemandeLegacy(opp, trigger) {
   suiviDemandeOpp   = opp || null;
   suiviDemandeGroupEntity = null;
   oppFollowForm = null;
+  document.getElementById('sd-prest-follow').hidden = true;
   document.getElementById('sd-opp-follow').hidden = false;
   renderOppFollow();
   // Seul « Fermer » : chaque action du suivi est déjà enregistrée, rien à valider en bas
@@ -4323,31 +4639,28 @@ function openSuiviDemandeGroup(prest, trigger) {
   suiviDemandePrest = null;
   suiviDemandeOpp   = null;
 
-  const commercial = S.commerciaux.find(c => c.id === prests[0]?.commercialId);
-  document.getElementById('sd-entity-name').textContent = prest.client + (prest.clientService ? ' · ' + prest.clientService : '');
-  document.getElementById('sd-entity-commercial').textContent = commercial ? `Commercial : ${commercial.name}` : '';
-  document.getElementById('sd-entity-header').style.display   = 'flex';
-  document.getElementById('sd-charts').style.display          = '';
-  document.getElementById('sd-entity-actions').style.display  = 'flex';
-  document.getElementById('sd-staffing-section').style.display = '';
-  // Remet en place ce que le mode opportunité masque (même overlay, voir openSuiviDemandeLegacy())
-  ['sd-kpis-title', 'sd-kpis', 'sd-timeline-title', 'sd-timeline']
+  // Gabarit commun avec le suivi d'opportunité (refonte 2026-12-10) : en-tête + « La prestation » +
+  // une carte par consultant (#sd-prest-follow, renderPrestFollow()) ; l'ancien en-tête, le
+  // tableau des consultants et les liens d'opportunité sont remplacés. Indicateurs, graphiques et
+  // chronologie restent dessous, inchangés.
+  ['sd-entity-header', 'sd-entity-actions', 'sd-staffing-section']
+    .forEach(id => { document.getElementById(id).style.display = 'none'; });
+  document.getElementById('sd-opp-links').innerHTML = '';
+  ['sd-kpis-title', 'sd-kpis', 'sd-charts', 'sd-timeline-title', 'sd-timeline']
     .forEach(id => { document.getElementById(id).style.display = ''; });
+  document.getElementById('sd-kpis-title').textContent = 'Indicateurs de la prestation';
+  // Le journal (dans #sd-timeline) porte son propre titre et ses filtres
+  document.getElementById('sd-timeline-title').style.display = 'none';
   document.getElementById('sd-opp-follow').hidden = true;
-  document.getElementById('suivi-demande-box').classList.remove('sd-opp-mode');
-  document.getElementById('suivi-demande-title').textContent = 'Suivre la demande';
+  document.getElementById('sd-prest-follow').hidden = false;
+  prestFollowForm = null;
 
-  renderSuiviDemandeGroupKpis(prests);
-  renderSuiviDemandeGroupCharts(prests);
-  renderSuiviDemandeGroupStaffing(prests);
-  renderSuiviDemandeGroupTimeline(prests);
-  renderSuiviDemandeGroupOppLinks(prests);
+  refreshPrestFollow();
   setSuiviDemandeFooterMode('group');
 
-  // Plein écran uniquement ici (densité réelle — KPI, graphiques, tableau, frise) — voir
-  // openSuiviDemandeLegacy() qui retire cette classe pour rester à 900px, même largeur que le
-  // reste des modales de saisie.
-  document.getElementById('suivi-demande-box').classList.add('overlay-fullscreen');
+  // Même largeur que le suivi d'opportunité (plus de plein écran) : les deux suivis se ressemblent
+  document.getElementById('suivi-demande-box').classList.remove('overlay-fullscreen');
+  document.getElementById('suivi-demande-box').classList.add('sd-opp-mode');
   document.getElementById('suivi-demande-overlay').classList.add('open');
   openModalA11y('suivi-demande-overlay');
   modalTrigger = trigger;
@@ -4447,91 +4760,116 @@ function caMaxAttendu(p) {
   return caMaxAtDate(p, new Date(p.endDate + 'T00:00:00'));
 }
 
-// Délai de réponse moyen (push→soutenance, soutenance→démarrage), agrégé sur toutes les
-// candidatures gagnées ayant mené aux prestations de l'entité — même esprit que
-// computeDelaiReponse() (mode legacy), mais lit S.candidatures/S.opportunites directement
-// plutôt que l'état d'un formulaire ouvert, et moyenne sur plusieurs candidatures.
-function computeGroupDelaiReponse(prests) {
-  const pushSoutenance = [], soutenanceDemarrage = [];
-  prests.forEach(p => {
-    if (!p.opportuniteId) return;
-    const cand = S.candidatures.find(c => c.opportuniteId === p.opportuniteId && c.consultantId === p.consultantId && c.status === 'gagnee');
-    if (!cand) return;
-    const pushes = (cand.bookPushes || []).map(x => x.date).sort();
-    const soutenances = (cand.soutenances || []).slice().sort((a,b) => a.date.localeCompare(b.date));
-    const validees = soutenances.filter(s => s.resultat === 'validee');
-    const retenue = validees.length ? validees[validees.length-1] : (soutenances.length ? soutenances[soutenances.length-1] : null);
-    if (pushes.length && retenue) {
-      const d = Math.round((new Date(retenue.date) - new Date(pushes[0])) / 86400000);
-      if (d >= 0) pushSoutenance.push(d);
-    }
-    if (retenue) {
-      const d = Math.round((new Date(p.startDate) - new Date(retenue.date)) / 86400000);
-      if (d >= 0) soutenanceDemarrage.push(d);
-    }
+// Délai de réponse client (KPI, INDICATEURS.md) : le temps que prend le client à chaque étape, en
+// jours calendaires, moyenne sur les candidatures données. Seules des dates réellement saisies
+// comptent ; un cas sans date est exclu (n = nombre de cas mesurés).
+function clientDelais(cands) {
+  const reponse = [], decision = [], demarrage = [];
+  cands.forEach(c => {
+    const firstPush = (c.bookPushes || []).map(p => p.date).sort()[0];
+    const souts = (c.soutenances || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    // Envoi → réponse : 1er envoi du candidat → demande de 1re soutenance, ou refus sans soutenance
+    const answer = souts.length ? souts[0].requestedAt : c.refusedAt;
+    if (firstPush && answer && answer >= firstPush) reponse.push(daysBetweenStr(firstPush, answer));
+    souts.forEach(s => { if (s.decidedAt && s.resultat !== 'en_attente') decision.push(daysBetweenStr(s.date, s.decidedAt)); });
+    const prest = c.status === 'gagnee' && c.prestationId ? S.prestations.find(p => p.id === c.prestationId) : null;
+    const validee = souts.filter(s => s.resultat === 'validee' && s.decidedAt).pop();
+    if (prest && validee && prest.startDate >= validee.decidedAt) demarrage.push(daysBetweenStr(validee.decidedAt, prest.startDate));
   });
-  const avg = arr => arr.length ? Math.round(arr.reduce((s,v) => s+v, 0) / arr.length) : null;
-  const avgPushSout = avg(pushSoutenance);
-  const avgSoutDem  = avg(soutenanceDemarrage);
-  const total = avgPushSout !== null && avgSoutDem !== null ? avgPushSout + avgSoutDem : (avgPushSout ?? avgSoutDem);
-  const lines = [];
-  if (avgPushSout !== null) lines.push(`Envoi → soutenance : ${avgPushSout} j (moy.)`);
-  if (avgSoutDem  !== null) lines.push(`Soutenance → démarrage : ${avgSoutDem} j (moy.)`);
-  return { total, lines };
+  const avg = arr => ({ avg: arr.length ? Math.round(arr.reduce((s, v) => s + v, 0) / arr.length) : null, n: arr.length });
+  return { reponse: avg(reponse), decision: avg(decision), demarrage: avg(demarrage) };
+}
+
+// Carte « Réactivité » (SLA) d'une opportunité : suivi d'opportunité, et suivi de prestation pour
+// son opportunité d'origine. Seul le tout premier envoi compte (oppFirstPush()).
+function oppReactiviteCard(opp, label, note = '') {
+  const fp = oppFirstPush(opp);
+  const body = fp.h !== null
+    ? `<div class="stat-value">${fmtHeures(fp.h)}</div><div class="stat-sub">${slaTag(fp.h)}</div>`
+    : !fp.any && opp.receivedAt && opp.status === 'ouvert'
+      ? `<div class="stat-value">—</div><div class="stat-sub">${slaPendingTag(opp)}</div>`
+      : `<div class="stat-value">—</div><div class="stat-sub">${!opp.receivedAt ? 'Heure de réception non renseignée' : fp.any ? 'Heure d\'envoi manquante' : 'Aucun envoi'}</div>`;
+  return `
+    <div class="stat-card">
+      <div class="stat-label-row"><span class="stat-label">${label}</span><span class="ind-tag ind-sla">SLA</span></div>
+      ${body}${note ? `<div class="stat-sub">${note}</div>` : ''}
+    </div>`;
+}
+
+// Carte « Délai de réponse client », identique dans les suivis, l'accueil et les statistiques
+function clientDelaisCard(cands, label = 'Délai de réponse client') {
+  const d = clientDelais(cands);
+  const j = x => `${x.avg} j${x.n > 1 ? ` <span class="of-muted">(moy. sur ${x.n})</span>` : ''}`;
+  const lines = [
+    d.decision.avg !== null ? `Soutenance → décision : ${j(d.decision)}` : '',
+    d.demarrage.avg !== null ? `Décision → démarrage : ${j(d.demarrage)}` : '',
+  ].filter(Boolean);
+  return `
+    <div class="stat-card">
+      <div class="stat-label-row"><span class="stat-label">${label}</span><span class="ind-tag ind-kpi">KPI</span></div>
+      <div class="stat-value">${d.reponse.avg !== null ? d.reponse.avg + ' j' : '—'}</div>
+      <div class="stat-sub">${d.reponse.avg !== null ? `envoi → réponse${d.reponse.n > 1 ? `, moyenne sur ${d.reponse.n} candidats` : ''}` : 'envoi → réponse : pas encore de réponse datée'}</div>
+      ${lines.map(l => `<div class="stat-sub">${l}</div>`).join('')}
+    </div>`;
 }
 
 function renderSuiviDemandeGroupKpis(prests) {
   const el = document.getElementById('sd-kpis');
-  const nature = prests[0]?.nature || 'mission';
-
-  const statuses = prests.map(prestationStatus);
-  const enCours  = statuses.filter(s => s === 'en_cours').length;
-  const enPause  = statuses.filter(s => s === 'en_pause').length;
-  const terminee = statuses.filter(s => s === 'terminee').length;
-  // Préciser "consultant(s)" à chaque pastille : "1 en cours" seul seul ne dit pas de quoi (ligne
-  // de contexte entre le badge "Nature" et le compte de staffing plus bas).
-  const statusPills = [
-    enCours  ? `<span class="status-pill pill-en_cours">${enCours} consultant${enCours > 1 ? 's' : ''} en cours</span>` : '',
-    enPause  ? `<span class="status-pill pill-en_pause">${enPause} consultant${enPause > 1 ? 's' : ''} en pause</span>` : '',
-    terminee ? `<span class="status-pill pill-terminee">${terminee} consultant${terminee > 1 ? 's' : ''} terminé${terminee > 1 ? 's' : ''}</span>` : '',
-  ].filter(Boolean).join(' ');
-
-  const minStart = prests.reduce((m,p) => (!m || p.startDate < m) ? p.startDate : m, null);
-  const maxEnd   = prests.reduce((m,p) => { const e = effectiveEnd(p); return (!m || e > m) ? e : m; }, null);
-  const joursRestants = Math.round((new Date(maxEnd+'T00:00:00') - new Date(todayStr()+'T00:00:00')) / 86400000);
-
-  const delai = computeGroupDelaiReponse(prests);
-  const activeCount = statuses.filter(s => s !== 'terminee').length;
-  const limiteUO = prests[0]?.limiteUOAn;
-
+  // Retirés le 2026-12-10 car en doublon avec le reste du suivi (renderPrestFollow()) :
+  // « Nature & statut » (nature → colonne « La prestation », statuts → en-tête), « Durée » (→ ligne
+  // « Période », avec les jours restants) et « Staffing » (consultants → en-tête, limite d'UO →
+  // colonne « La prestation »). Restent les vrais indicateurs.
+  // Délai de réponse client : tous les candidats des opportunités d'origine, retenus ou non
+  // Mêmes indicateurs que l'Accueil, limités à cette prestation (decisions/accueil-statistiques/)
+  const origins = prestOriginOpps(prests);
+  const originIds = origins.map(o => o.id);
+  const cands = S.candidatures.filter(c => originIds.includes(c.opportuniteId));
   const caAccumule = prests.reduce((s,p) => s + caAccumuleADate(p), 0);
   const caMax      = prests.reduce((s,p) => s + caMaxAttendu(p), 0);
+  const today = todayStr();
+  const tag = fam => `<span class="ind-tag ind-${fam.toLowerCase()}">${fam}</span>`;
 
-  el.innerHTML = `<div class="stats-grid">
+  // Réactivité : opportunité d'origine (la première mesurée s'il y en a plusieurs)
+  const origin = origins.find(o => oppFirstPush(o).h !== null) || origins[0];
+  const reactivite = origin
+    ? oppReactiviteCard(origin, 'Réactivité', origins.length > 1 ? `opportunité « ${origin.titre || origin.client} »` : 'opportunité d\'origine')
+    : `<div class="stat-card"><div class="stat-label-row"><span class="stat-label">Réactivité</span>${tag('SLA')}</div><div class="stat-value">—</div><div class="stat-sub">prestation créée sans opportunité</div></div>`;
+
+  // Fins à 3 mois (SLA intercontrat) : missions en cours qui se terminent dans les 3 mois, avec
+  // leur relais (même règle que l'étiquette de fin des cartes consultants, prestEndTag())
+  const running = prests.filter(p => effectiveEnd(p) >= today);
+  const soon = running.filter(p => daysBetweenStr(today, effectiveEnd(p)) <= INTERCONTRAT_HORIZON_J);
+  const relais = p => S.prestations.some(q => q.consultantId === p.consultantId && q.id !== p.id && effectiveEnd(q) > effectiveEnd(p)) ? 'couvert'
+    : S.candidatures.some(cd => cd.consultantId === p.consultantId && cd.status === 'en_attente') ? 'placement' : 'sans';
+  const nSans = soon.filter(p => relais(p) === 'sans').length, nPlace = soon.filter(p => relais(p) === 'placement').length;
+  const nextEnd = running.map(effectiveEnd).sort()[0];
+  const finsSub = soon.length
+    ? [nSans ? `${nSans} sans relais` : '', nPlace ? `${nPlace} en placement` : '', soon.length - nSans - nPlace ? `${soon.length - nSans - nPlace} relais assuré${soon.length - nSans - nPlace > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')
+    : nextEnd ? `prochaine fin dans ${daysBetweenStr(today, nextEnd)} jours` : 'aucune mission en cours';
+
+  // Renouvellement (XLA) : missions facturées arrivées à leur fin prévue, part prolongée
+  const atTerm = prests.filter(p => (p.nature || 'mission') !== 'projet_interne' && p.endDate <= today);
+  const nRenewed = atTerm.filter(p => (p.missionEvents || []).some(e => e.type === 'prolongation')).length;
+
+  // Même grille que la bande « Indicateurs de l'opportunité » (.of-kpis-grid) : les deux suivis
+  // se ressemblent
+  el.innerHTML = `<div class="of-kpis-grid">
+    ${reactivite}
+    ${clientDelaisCard(cands)}
     <div class="stat-card">
-      <div class="stat-label-row"><span class="stat-label">Nature & statut</span></div>
-      <div class="stat-value" style="font-size:var(--text-md)"><span class="nature-${nature}">${natureLabel(nature)}</span></div>
-      <div class="stat-sub" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${statusPills}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label-row"><span class="stat-label">Durée</span></div>
-      <div class="stat-value" style="font-size:var(--text-md)">${fmtD(minStart)} → ${fmtD(maxEnd)}</div>
-      <div class="stat-sub">${joursRestants >= 0 ? joursRestants + ' jour' + (joursRestants > 1 ? 's' : '') + ' restant' + (joursRestants > 1 ? 's' : '') : 'Terminée'}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label-row"><span class="stat-label">Délai de réponse</span></div>
-      <div class="stat-value">${delai.total !== null ? delai.total + ' j' : '—'}</div>
-      ${delai.lines.map(l => `<div class="stat-sub">${l}</div>`).join('')}
-    </div>
-    <div class="stat-card">
-      <div class="stat-label-row"><span class="stat-label">Staffing</span></div>
-      <div class="stat-value">${activeCount} actif${activeCount > 1 ? 's' : ''}<span style="font-size:var(--text-sm);color:var(--text-muted)"> · ${prests.length} au total</span></div>
-      <div class="stat-sub">${limiteUO ? `Limite d'UO : ${limiteUO} j/an` : "Pas de limite d'UO"}</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-label-row"><span class="stat-label">CA</span></div>
+      <div class="stat-label-row"><span class="stat-label">CA</span>${tag('KPI')}</div>
       <div class="stat-value">${Math.round(caAccumule).toLocaleString('fr-FR')} €</div>
-      <div class="stat-sub">CA max attendu : ${Math.round(caMax).toLocaleString('fr-FR')} €</div>
+      <div class="stat-sub">réalisé, sur ${Math.round(caMax).toLocaleString('fr-FR')} € attendus</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label-row"><span class="stat-label">Fins à 3 mois</span>${tag('SLA')}</div>
+      <div class="stat-value">${soon.length}</div>
+      <div class="stat-sub">${finsSub}</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label-row"><span class="stat-label">Renouvellement</span>${tag('XLA')}</div>
+      <div class="stat-value">${atTerm.length ? Math.round(nRenewed / atTerm.length * 100) + ' %' : '—'}</div>
+      <div class="stat-sub">${atTerm.length ? `${nRenewed} prolongée${nRenewed > 1 ? 's' : ''} sur ${atTerm.length} mission${atTerm.length > 1 ? 's' : ''} arrivée${atTerm.length > 1 ? 's' : ''} à leur fin prévue` : 'aucune fin prévue atteinte pour l\'instant'}</div>
     </div>
   </div>`;
 }
@@ -4592,26 +4930,45 @@ function renderSuiviDemandeGroupCharts(prests) {
     }, 0);
   });
 
+  // Même composant que les graphiques de l'Accueil (buildMultiLineChart()) : courbes à couleur,
+  // pointillé et repère propres (palette --chart-* validée), légende qui donne les valeurs du mois
+  // choisi (mois en cours par défaut, clic sur un mois de l'axe pour changer), courbes masquables,
+  // valeur exacte au clic sur un point. État propre au suivi, remis à zéro à chaque ouverture.
+  const curIdx = months.findIndex(m => m.date.getFullYear() === today.getFullYear() && m.date.getMonth() === today.getMonth());
+  const focus = prestChartFocusIdx !== null && prestChartFocusIdx < months.length ? prestChartFocusIdx
+    : curIdx >= 0 ? curIdx : (months[0]?.date > today ? 0 : months.length - 1);
+  const rerender = () => renderSuiviDemandeGroupCharts(prestFollowPrests());
+  const opts = { hidden: prestChartHidden, onFocus: i => { prestChartFocusIdx = i; rerender(); }, onToggle: rerender };
+  const fmtEtp = v => v.toFixed(1).replace('.', ',').replace(',0', '') + (v >= 2 ? ' consultants' : ' consultant');
+
+  // État au mois en cours, à côté du titre (même place que l'état CA / marge de l'Accueil)
+  const fmtEur = v => Math.round(v).toLocaleString('fr-FR') + ' €';
+  const caNow = curIdx >= 0 && caReel[curIdx] !== null ? `${fmtEur(caReel[curIdx])} réalisés sur ${fmtEur(caPrevis[curIdx])} attendus à date` : '';
+  const staffNow = curIdx >= 0 && staffReel[curIdx] !== null ? `aujourd'hui : ${fmtEtp(staffReel[curIdx])} sur ${staffPrevis[curIdx]} prévu${staffPrevis[curIdx] > 1 ? 's' : ''}` : '';
+
   el.innerHTML = `<div class="ca-marge-charts-grid">
     <div class="chart-container">
-      <div class="chart-title ca-marge-chart-title">CA prévisionnel vs accumulé</div>
+      <div class="chart-title ca-marge-chart-title sd-chart-head"><span>CA attendu et réalisé</span>${caNow ? `<span class="sd-chart-now">${caNow}</span>` : ''}</div>
       <div id="sd-chart-ca"></div>
     </div>
     <div class="chart-container">
-      <div class="chart-title ca-marge-chart-title">Staffing prévisionnel vs réel</div>
+      <div class="chart-title ca-marge-chart-title sd-chart-head"><span>Staffing prévu et réel</span>${staffNow ? `<span class="sd-chart-now">${staffNow}</span>` : ''}</div>
       <div id="sd-chart-staffing"></div>
     </div>
   </div>`;
 
-  buildTwoLineChart(document.getElementById('sd-chart-ca'), months,
-    { label: 'CA max attendu', values: caPrevis, color: 'var(--text-muted)', dash: '4,3' },
-    { label: 'CA accumulé', values: caReel, color: 'var(--accent)' },
-    { unit: '€' });
-  buildTwoLineChart(document.getElementById('sd-chart-staffing'), months,
-    { label: 'Staffing prévisionnel', values: staffPrevis, color: 'var(--text-muted)', dash: '4,3' },
-    { label: 'Staffing réel', values: staffReel, color: 'var(--green)' },
-    { decimals: 1 });
+  document.getElementById('sd-chart-ca').appendChild(buildMultiLineChart(months, [
+    { label: 'CA attendu', values: caPrevis, color: 'var(--chart-ca-total)', dash: '9,3,2,3', shape: 'triangle' },
+    { label: 'CA réalisé', values: caReel, color: 'var(--chart-ca-confirme)', dash: '0', shape: 'diamond' },
+  ], focus, null, opts));
+  document.getElementById('sd-chart-staffing').appendChild(buildMultiLineChart(months, [
+    { label: 'Staffing prévu', values: staffPrevis, color: 'var(--chart-ca-total)', dash: '9,3,2,3', shape: 'triangle' },
+    { label: 'Staffing réel', values: staffReel, color: 'var(--chart-marge)', dash: '0', shape: 'circle' },
+  ], focus, null, { ...opts, fmt: fmtEtp, fmtAxis: v => v.toFixed(1).replace('.', ',').replace(',0', '') }));
 }
+// Graphiques du suivi de prestation : mois choisi et courbes masquées (voir closeSuiviDemande())
+let prestChartFocusIdx = null;
+const prestChartHidden = new Set();
 
 // Table dédiée (pas buildUnifiedTableHtml() de la Vue liste — colonnes différentes demandées
 // ici : pas de rappel d'entité par ligne déjà en en-tête de page) mais même famille visuelle
@@ -4765,6 +5122,10 @@ function closeSuiviDemande() {
   suiviDemandePrest = null;
   suiviDemandeOpp   = null;
   oppFollowForm     = null;
+  prestFollowForm   = null;
+  journalFilter     = 'all';
+  prestChartFocusIdx = null;
+  prestChartHidden.clear();
   closeModal('suivi-demande-overlay');
 }
 
@@ -4906,8 +5267,8 @@ function computeMissionCaSparklineData() {
   return { caPoints, margeSteps, startDate: segData.startDate, horizon };
 }
 
-// Sparkline CA (ligne pleine) + marge (ligne pointillée) — même précédent de style que
-// buildCaChart() (masse salariale en var(--orange) pointillé) : pas de couleur inventée. Pas
+// Sparkline CA (ligne pleine) + marge (ligne pointillée en var(--orange), comme l'ancienne masse
+// salariale du graphique CA retiré le 2026-12-10) : pas de couleur inventée. Pas
 // d'axe/légende/titre ("indicateur de pilotage, pas un compte-rendu") ; aria-hidden car les
 // valeurs qu'elle illustre (CA réalisé, marge, prévisionnel) sont déjà en texte dans la carte.
 function buildCaSparklineSvg(sparkData) {
@@ -5214,6 +5575,7 @@ function renderSuiviDemandeTimeline(prest, opp) {
 function refreshSuiviDemandeIfOpen() {
   if (!document.getElementById('suivi-demande-overlay').classList.contains('open')) return;
   if (suiviDemandeOpp && !suiviDemandePrest) { renderOppFollow(); return; }
+  if (suiviDemandeGroupEntity) { refreshPrestFollow(); return; }
   {
     renderSuiviDemandeKpis(suiviDemandePrest, suiviDemandeOpp);
     renderSuiviDemandeTimeline(suiviDemandePrest, suiviDemandeOpp);

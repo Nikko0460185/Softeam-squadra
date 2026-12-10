@@ -7,6 +7,36 @@
 }
 .stats-scroll { flex: 1; overflow-y: auto; padding: var(--spacing-sm) var(--spacing-xl) var(--spacing-xl) 0; }
 
+/* ── Accueil (main.js buildAccueil(), decisions/accueil-statistiques/) : phrase de synthèse sur le
+   fond de page, « À faire » et indicateurs clés en cartes blanches, avant les statistiques. */
+.home { display: flex; flex-direction: column; gap: var(--spacing-2xl); margin-bottom: var(--spacing-2xl); }
+.home-hero { display: flex; flex-direction: column; gap: var(--spacing-sm); max-width: 52rem; }
+.home-hello { font-family: var(--font-heading); font-weight: 600; color: var(--text-muted); }
+.home-text { font-family: var(--font-heading); font-size: var(--text-xl); font-weight: 500; line-height: 1.45; text-wrap: pretty; margin: 0; }
+.home-text strong { font-weight: 700; color: var(--primary); }
+.home-scope { font-size: var(--text-sm); color: var(--text-muted); }
+.home-block { display: flex; flex-direction: column; gap: var(--spacing-md); }
+.home-block-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--spacing-sm) var(--spacing-md); }
+.home-block-head .section-title { margin: 0; flex: 1; }
+.home-count { font-size: var(--text-sm); color: var(--text-muted); }
+.home-todo {
+  list-style: none; margin: 0; padding: 0 var(--spacing-lg);
+  background: var(--surface); border: var(--border-width) solid var(--border); border-radius: var(--radius-lg);
+}
+.home-todo li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm) var(--spacing-md); padding: var(--spacing-md) 0; border-bottom: var(--border-width) solid var(--surface-200); }
+.home-todo li:last-child { border-bottom: none; }
+.home-todo-what { flex: 1; min-width: 14rem; display: flex; flex-direction: column; }
+.home-todo-what b { font-family: var(--font-heading); font-weight: 600; font-size: var(--text-sm); }
+.home-todo-what span { font-size: var(--text-sm); color: var(--text-muted); }
+.home-done { margin: 0; padding: var(--spacing-lg); background: var(--surface); border: var(--border-width) solid var(--border); border-radius: var(--radius-lg); color: var(--text-muted); }
+/* Mini-histogramme du CA des 6 derniers mois : barres à l'échelle du mois le plus haut, le mois
+   comparé (dernier terminé) en couleur principale ; montants dans l'aria-label */
+.home-spark { display: flex; align-items: flex-end; gap: 0.3rem; height: 3rem; margin-top: var(--spacing-xs); }
+.home-spark div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 2px; }
+.home-spark i { display: block; width: 100%; max-width: 1.25rem; background: var(--surface-300); border-radius: 2px 2px 0 0; }
+.home-spark i.last { background: var(--primary); }
+.home-spark small { font-size: var(--text-xs); color: var(--text-muted); line-height: 1; }
+
 .chart-container {
   background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius-lg); padding: 16px; margin-bottom: 12px;
@@ -24,6 +54,10 @@
 /* Hauteur réservée identique pour les 2 titres, pour que la ligne des 0 € des 2 graphiques
    reste alignée horizontalement même si un titre est un peu plus long que l'autre. */
 .ca-marge-chart-title { min-height: 40px; }
+/* Suivi de prestation : titre du graphique + état au mois en cours, comme l'état CA / marge de
+   l'Accueil (main.js renderSuiviDemandeGroupCharts()) */
+.sd-chart-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--spacing-sm); }
+.sd-chart-now { font-family: var(--font-body); font-size: var(--text-sm); font-weight: 400; color: var(--text-muted); text-transform: none; letter-spacing: normal; }
 
 /* Intitulés de section type "Activité · Q3 2026 · base 66 j/trimestre" — même famille visuelle
    que .chart-title. Même style que le titre de modale (.modal-header h2, voir skill

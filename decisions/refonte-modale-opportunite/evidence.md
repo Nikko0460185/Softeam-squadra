@@ -37,6 +37,14 @@ Maquette validée : https://claude.ai/artifact/4XQpgnFgqH6oaKYjYQBPCQ (privée).
 
 > (emplacement) "pourquoi l'indicateur est dans le coin en haut à droite ? je croyais […] que les indicateurs étaient en bas de modale" → bande « Indicateurs de l'opportunité » en bas : oui. SLA remplacement : plus tard.
 
+### Étape 2 — suivi de prestation (2026-12-10)
+
+> "ok maintenant la page prestation. que peut-on faire de mieux avec l'interface pour que cela soit aussi pertinent et homogène que la partie opportunité ?" → maquette (sections 3 et 4) validée : "ok".
+
+Constat technique : une pause était jusqu'ici un **réglage de toute la prestation** (« Réglages de la prestation » fusionnait les pauses de tous les consultants puis les réécrivait sur chacun ; non supprimable depuis la fiche individuelle).
+
+> (une pause client concerne-t-elle toute la prestation ou un seul consultant ?) → "Par consultant"
+
 ## Hypothèses non vérifiées
 
 1. La saisie du besoin est rare (création, correction) ; le suivi des candidats est quotidien — d'où deux écrans.

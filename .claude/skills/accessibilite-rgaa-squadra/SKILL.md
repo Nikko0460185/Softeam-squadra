@@ -20,7 +20,7 @@ En tout début d'audit :
 
 ## Périmètre applicable à SQUADRA
 
-SQUADRA est une app HTML/CSS/JS pure (pas de rendu serveur de contenu éditorial, pas de PDF, pas de vidéo, pas de `<iframe>` a priori) : les thématiques **Multimédia**, **Cadres** et **Consultation** sont probablement non applicables en l'état — à reconfirmer à chaque audit plutôt que supposer, car le projet évolue. Les thématiques les plus susceptibles d'être concernées : **Couleurs** (thème sombre, badges colorés — `styles/tokens.css`, `styles/atoms/badges.css`), **Formulaires** (modales `index.html`, validation `main.js`), **Scripts** (interactions JS : `onclick`, modales, tooltips), **Structuration**/**Présentation de l'information**, **Liens**, **Navigation**, **Éléments obligatoires** (lang, titre de page), **Tableaux** (tableaux de la vue Statistiques).
+SQUADRA est une app HTML/CSS/JS pure (pas de rendu serveur de contenu éditorial, pas de PDF, pas de vidéo, pas de `<iframe>` a priori) : les thématiques **Multimédia**, **Cadres** et **Consultation** sont probablement non applicables en l'état — à reconfirmer à chaque audit plutôt que supposer, car le projet évolue. Les thématiques les plus susceptibles d'être concernées : **Couleurs** (thème sombre, badges colorés — `styles/tokens.css`, `styles/atoms/badges.css`), **Formulaires** (modales `index.html`, validation `main.js`), **Scripts** (interactions JS : `onclick`, modales, tooltips), **Structuration**/**Présentation de l'information**, **Liens**, **Navigation**, **Éléments obligatoires** (lang, titre de page), **Tableaux** (tableaux de la page Accueil, ex-Statistiques).
 
 ## Étapes
 
@@ -33,7 +33,7 @@ SQUADRA est une app HTML/CSS/JS pure (pas de rendu serveur de contenu éditorial
    - Le focus clavier est visible sur tous les éléments interactifs (boutons, liens, champs).
    - Les éléments cliquables custom (div avec `onclick`) sont-ils accessibles au clavier, ou faut-il un vrai `<button>` ?
    - `lang="fr"` sur `<html>`, titre de page pertinent.
-   - Les tableaux (vue Statistiques) ont des `<th>` correctement scopés.
+   - Les tableaux (page Accueil, ex-Statistiques) ont des `<th>` correctement scopés.
 4. Documenter chaque non-conformité avec le numéro exact du critère RGAA concerné (ex: "9.3"), pas une paraphrase approximative.
 
 ## Corrections automatiques

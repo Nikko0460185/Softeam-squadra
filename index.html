@@ -50,12 +50,14 @@
        Libellé textuel « Menu » plutôt qu'une icône hamburger seule (charte §15). -->
   <button class="btn-secondary" id="btn-sidebar-toggle" aria-expanded="false" aria-controls="sidebar" onclick="toggleSidebarDrawer()">Menu</button>
 
-  <a class="logo" href="#" onclick="switchView('gantt');return false;">SQUADRA <span>Pilotage & Staffing</span></a>
+  <a class="logo" href="#" onclick="switchView('stats');return false;">SQUADRA <span>Pilotage & Staffing</span></a>
 
+  <!-- « Accueil » = l'ancienne page Statistiques, avec en tête la phrase de synthèse, « À faire »
+       et les indicateurs clés (decisions/accueil-statistiques/). Ouverte au démarrage. -->
   <nav id="main-nav" aria-label="Navigation principale">
-    <button class="nav-item active" data-view="gantt" aria-current="page" onclick="switchView('gantt')">Timeline Gantt</button>
+    <button class="nav-item active" data-view="stats" aria-current="page" onclick="switchView('stats')">Accueil</button>
+    <button class="nav-item" data-view="gantt" onclick="switchView('gantt')">Timeline Gantt</button>
     <button class="nav-item" data-view="list" onclick="switchView('list')">Vue liste</button>
-    <button class="nav-item" data-view="stats" onclick="switchView('stats')">Statistiques</button>
   </nav>
 
   <div id="topbar-actions">
@@ -820,14 +822,30 @@
            mode groupé ; tout le reste du corps (indicateurs, staffing, chronologie) est alors
            masqué à son tour. Voir decisions/refonte-modale-opportunite/. -->
       <div id="sd-opp-follow" hidden></div>
-      <!-- Les blocs suivants (jusqu'à "Chronologie") ne sont visibles qu'en mode groupé. -->
+      <!-- Suivi d'une PRESTATION (mode groupé) : même gabarit — en-tête, « La prestation », une
+           carte par consultant avec actions rapides (renderPrestFollow()). Indicateurs, graphiques
+           et chronologie ci-dessous restent affichés en bas. -->
+      <div id="sd-prest-follow" hidden>
+        <div class="of-head" id="sd-prest-head"></div>
+        <div class="of-cols">
+          <aside class="of-side" id="sd-prest-side" aria-label="La prestation"></aside>
+          <div class="of-main">
+            <div class="of-cands" id="sd-prest-cards"></div>
+            <section class="of-kpis" aria-labelledby="sd-kpis-title">
+              <h3 class="of-panel-title" id="sd-kpis-title">Indicateurs</h3>
+              <div id="sd-kpis"></div>
+              <div id="sd-charts" style="display:none"></div>
+            </section>
+            <h3 class="section-title" id="sd-timeline-title">Chronologie</h3>
+            <div id="sd-timeline"></div>
+          </div>
+        </div>
+      </div>
+      <!-- Anciens blocs du mode groupé, toujours masqués (nettoyage prévu). -->
       <div id="sd-entity-header" style="display:none;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px">
         <span id="sd-entity-name" style="font-size:var(--text-xl);font-weight:700"></span>
         <span id="sd-entity-commercial" style="font-size:var(--text-base);color:var(--text-dim)"></span>
       </div>
-      <h3 class="section-title" id="sd-kpis-title" style="margin-top:0">Indicateurs</h3>
-      <div id="sd-kpis"></div>
-      <div id="sd-charts" style="display:none;margin-top:16px"></div>
       <div id="sd-entity-actions" style="display:none;justify-content:flex-end;margin:16px 0">
         <button class="btn-primary" id="sd-btn-reglages" onclick="openReglagesFromSuiviDemande()">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -838,8 +856,6 @@
         <h3 class="section-title">Consultants staffés</h3>
         <div class="list-card-body" id="sd-staffing-list"></div>
       </div>
-      <h3 class="section-title" id="sd-timeline-title">Chronologie</h3>
-      <div id="sd-timeline"></div>
       <!-- Mode groupé uniquement : 1 bouton par opportunité distincte à l'origine de l'entité
            (voir renderSuiviDemandeGroupOppLinks() dans main.js) — ouvre la gestion des
            candidatures (pushs/soutenances), pas par consultant. Même style et même alignement à

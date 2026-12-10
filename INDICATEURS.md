@@ -1,6 +1,6 @@
 # Indicateurs SQUADRA — référentiel SLA / KPI / XLA
 
-Référentiel vivant des indicateurs affichés dans **Statistiques → Indicateurs** ([main.js](main.js), `buildIndicateurs()`). Chaque carte de l'écran porte l'étiquette de sa famille. Toute création, modification ou suppression d'indicateur se reporte ici.
+Référentiel vivant des indicateurs affichés sur l'**Accueil** (ex-Statistiques, [main.js](main.js) `buildIndicateurs()` et `buildAccueil()`) et dans les bandeaux des suivis. Chaque carte de l'écran porte l'étiquette de sa famille. Toute création, modification ou suppression d'indicateur se reporte ici.
 
 Décisions et historique : [decisions/indicateurs-commerciaux/](decisions/indicateurs-commerciaux/).
 
@@ -75,6 +75,15 @@ Décisions et historique : [decisions/indicateurs-commerciaux/](decisions/indica
 - **Définition** : répartition des demandes par titre de profil (top 6) et par nature (mission, forfait, projet interne, non renseignée), sur 12 mois.
 - **Limite** : `titre` est un texte libre — « PO » et « Product Owner » comptent comme deux profils. Une liste fermée de profils réglerait ce point.
 
+### Délai de réponse client
+- **Définition (2026-12-10)** : le temps que **le client** prend à chaque étape. À ne pas confondre avec la Réactivité, qui mesure l'équipe commerciale en heures : ici on compte en **jours calendaires**, car le client prend toujours son temps. Pas de seuil : c'est un KPI.
+- **Trois délais**, en moyenne :
+  - **Envoi → réponse** : du **1er envoi de chaque candidat** à la réponse du client, c'est-à-dire la demande de soutenance (`soutenances[].requestedAt` de la 1re soutenance) ou, sans soutenance, le refus (`candidatures.refusedAt`). Les envois suivants d'un même candidat sont des relances : ils ne comptent pas.
+  - **Soutenance → décision** : du jour de la soutenance au jour où le client rend son résultat (`soutenances[].decidedAt`).
+  - **Décision → démarrage** : de la soutenance validée (`decidedAt`) au démarrage de la mission (`prestations.startDate`).
+- **Affichage** : bande « Indicateurs » des deux suivis (opportunité ; prestation, sur ses opportunités d'origine). Sur la carte d'un candidat sans réponse : « sans réponse depuis X j », pour relancer.
+- **Exclusions** : envois, soutenances et refus saisis avant ces champs (dates absentes). Le nombre de cas mesurés est affiché.
+
 ### Entonnoir de conversion
 - **Définition** : demandes reçues → CV/book envoyé → soutenance → gagnées, avec le taux de passage à chaque étape.
 - **Compléments** : réussite en soutenance (validées ÷ soutenances avec résultat) ; taux de gain (gagnées ÷ affaires closes, gagnées + perdues).
@@ -101,10 +110,29 @@ Décisions et historique : [decisions/indicateurs-commerciaux/](decisions/indica
 
 ---
 
+## Accueil et suivis (2026-12-10)
+
+Un référentiel, trois niveaux de zoom : l'Accueil montre toute l'activité, un suivi montre les mêmes indicateurs limités à une demande (même nom, même carte, même étiquette). Voir decisions/accueil-statistiques/.
+
+### Phrase de l'Accueil
+- **Consultants** : en mission = mission ou forfait en cours aujourd'hui, hors pause client ; intercontrat = présent dans l'effectif sans mission facturée (même règle que le SLA). Pour un commercial, les missions sont celles de ses clients et l'intercontrat devient « disponibles dans l'équipe ».
+- **Prochaines fins** : les deux plus proches, avec le relais (assuré / placement en cours / sans relais à moins de 3 mois).
+- **Tendance du CA** : dernier mois **terminé** comparé au mois d'avant ; écart de moins de **5 %** = stable. Le mois en cours n'est pas comparé (incomplet).
+- Une partie sans objet disparaît de la phrase.
+
+### À faire
+Du plus urgent au moins urgent : demandes ouvertes sans CV après 4 h · candidats sans réponse depuis **5 jours** ou plus après leur 1er envoi · fins dans les 3 mois sans relais confirmé · opportunités ouvertes sans date de réception. Chaque ligne ouvre l'endroit où agir.
+
+### Bandeaux des suivis
+- **Opportunité** : Réactivité (SLA) · Délai de réponse client (KPI) · Entonnoir (KPI : candidats envoyés → en soutenance → retenus).
+- **Prestation** : Réactivité de l'opportunité d'origine (SLA) · Délai de réponse client (KPI) · CA réalisé et attendu (KPI) · Fins à 3 mois avec relais (SLA intercontrat) · Renouvellement (XLA).
+
+---
+
 ## À venir (décidé, non construit)
 
 - **SLA remplacement** (idée notée le 2026-12-10, à définir) : délai entre un refus (soutenance refusée ou candidature perdue) et l'envoi du profil de remplacement. Ici le client attend ; seuil à fixer.
 
 - **Motif de perte** (liste fermée) sur candidature perdue / opportunité abandonnée.
 - **Pipeline pondéré** par les taux de conversion historiques.
-- **Origine de l'opportunité**, **date de décision client**.
+- **Origine de l'opportunité**. (La date de décision client est enregistrée depuis le 2026-12-10 : voir Délai de réponse client.)
