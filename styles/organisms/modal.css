@@ -26,6 +26,78 @@
   display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
 }
 .modal-header h2 { font-family: var(--font-heading); font-size:var(--text-xl); font-weight: 600; margin-top: 0; }
+.modal-header-text { display: flex; flex-direction: column; gap: var(--spacing-xs); }
+.modal-subtitle { font-size: var(--text-sm); color: var(--text-muted); }
+
+/* Sous-titre de section de formulaire (ds-softeam-components §2) : Montserrat 600, --primary,
+   ni soulignement ni capitales ; espace fort avant chaque section sauf la première. */
+.form-section-title {
+  font-family: var(--font-heading); font-size: var(--text-lg); font-weight: 600; color: var(--primary);
+  margin: var(--spacing-xl) 0 var(--spacing-sm);
+}
+.modal-body > .form-section-title:first-of-type { margin-top: 0; }
+/* Saisie Opportunité : champs alignés sur leur bas, pour que les zones de saisie d'une même ligne
+   restent alignées même quand un seul champ porte la mention « Obligatoire ». */
+#opportunite-modal-box .of-fields { align-items: end; }
+
+/* ── Suivi d'une opportunité (main.js renderOppFollow()) — decisions/refonte-modale-opportunite/
+   En-tête d'état, puis 2 colonnes : le besoin (lecture) à gauche, les candidats à droite. */
+#suivi-demande-box.sd-opp-mode { max-width: 75rem; }
+.of-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm) var(--spacing-md); margin-bottom: var(--spacing-lg); }
+.of-head-sub { flex: 1; min-width: 14rem; font-size: var(--text-sm); color: var(--text-muted); }
+.of-cols {
+  display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: var(--spacing-xl); align-items: start;
+  background: var(--surface-subtle); padding: var(--spacing-lg); border-radius: var(--radius-lg);
+}
+@media (max-width: 900px) { .of-cols { grid-template-columns: 1fr; } }
+.of-panel {
+  background: var(--surface); border: var(--border-width) solid var(--border); border-radius: var(--radius-lg);
+  padding: var(--spacing-lg); display: flex; flex-direction: column; gap: var(--spacing-md); min-width: 0;
+}
+.of-panel-title { font-family: var(--font-heading); font-size: var(--text-lg); font-weight: 600; }
+.of-kv { display: flex; flex-direction: column; gap: var(--spacing-md); margin: 0; }
+.of-kv dt { font-size: var(--text-xs); color: var(--text-muted); }
+.of-kv dd { margin: 0; font-size: var(--text-sm); }
+.of-cands { display: flex; flex-direction: column; gap: var(--spacing-lg); min-width: 0; }
+.of-cands-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-md); }
+.of-cands-head .of-panel-title { flex: 1; }
+.of-empty { font-size: var(--text-sm); color: var(--text-muted); }
+.of-cand-top { display: flex; align-items: center; flex-wrap: wrap; gap: var(--spacing-md); }
+.of-cand-name { flex: 1; min-width: 8rem; display: flex; flex-direction: column; }
+.of-cand-name strong { font-family: var(--font-heading); font-size: var(--text-sm); font-weight: 600; }
+.of-cand-name small { font-size: var(--text-xs); color: var(--text-muted); }
+/* Avancement Envoi → Soutenance → Décision : pastille pleine verte = fait, bleue = en cours
+   (aria-current="step"), cerclée = à venir ; chaque étape écrit son état en clair. */
+.of-steps { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm) var(--spacing-md); }
+.of-step { display: flex; align-items: center; gap: var(--spacing-sm); }
+.of-step + .of-step::before { content: ""; width: 2rem; height: 2px; background: var(--surface-300); }
+.of-dot { width: 0.75rem; height: 0.75rem; border-radius: var(--radius-full); border: var(--border-width-strong) solid var(--field-border); flex-shrink: 0; }
+.of-step.is-done .of-dot { background: var(--green); border-color: var(--green); }
+.of-step.is-current .of-dot { background: var(--primary); border-color: var(--primary); }
+.of-step-txt { display: flex; flex-direction: column; }
+.of-step-txt b { font-family: var(--font-heading); font-size: var(--text-sm); font-weight: 600; }
+.of-step-txt span { font-size: var(--text-xs); color: var(--text-muted); }
+.of-mission { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm); font-size: var(--text-sm); color: var(--text-muted); }
+.of-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-sm); }
+.of-spacer { flex: 1; }
+.of-mini {
+  background: var(--surface-subtle); border: var(--border-width) solid var(--surface-200); border-radius: var(--radius-md);
+  padding: var(--spacing-md); display: flex; flex-direction: column; gap: var(--spacing-sm);
+}
+.of-mini-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--spacing-md); }
+.of-mini-row .form-group { flex: 1; min-width: 9rem; margin: 0; }
+.of-history summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-muted); }
+.of-history ul { list-style: none; margin-top: var(--spacing-sm); }
+.of-history li { display: flex; align-items: center; gap: var(--spacing-md); padding: var(--spacing-xs) 0; border-bottom: var(--border-width) solid var(--surface-200); font-size: var(--text-sm); }
+.of-history li:last-child { border-bottom: none; }
+.of-history li > span { flex: 1; }
+/* Bande « Indicateurs de l'opportunité » en bas du suivi (même place que dans le suivi de
+   prestation) — grille fluide, cartes .stat-card du reste des Statistiques. */
+.of-kpis { display: flex; flex-direction: column; gap: var(--spacing-md); margin-top: var(--spacing-xl); }
+.of-kpis-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); gap: var(--spacing-lg); }
+.of-kpis .stat-value { font-size: var(--text-xl); }
+/* Bouton de type « lien » (charte : variante Link, toujours soulignée) */
+.of-link-btn { background: none; border: none; padding: 0; font: inherit; color: var(--primary); text-decoration: underline; cursor: pointer; }
 .modal-body { padding: 20px; overflow-y: auto; flex: 1; }
 
 /* Continuité prestation <-> opportunité d'origine : les 2 blocs sont désormais affichés

@@ -25,7 +25,9 @@ Décisions et historique : [decisions/indicateurs-commerciaux/](decisions/indica
 ## SLA — Engagements de service
 
 ### Réactivité — réception → 1er envoi
-- **Définition** : délai entre la réception de la demande client et le premier envoi de CV/book, toutes candidatures de l'opportunité confondues.
+- **Définition** : délai entre la réception de la demande client et le **tout premier envoi de CV/book de l'opportunité**, c'est-à-dire celui du premier candidat poussé.
+- **Règle (2026-12-10)** : seul ce premier envoi compte. Un 2e profil poussé plus tard, un renvoi ou un remplacement après refus montrent que le travail est fait, mais n'entrent pas dans le SLA : ce sont d'autres situations (dans un remplacement, le client attend). Deux profils poussés en même temps ont le même délai.
+- **Affichage** : dans « Suivre la demande », l'étiquette SLA est sur la carte du candidat qui porte ce premier envoi, et dans la bande « Indicateurs de l'opportunité » ; tant qu'aucun envoi n'est parti, l'alerte « Reçue il y a … » est à côté de « Candidats ».
 - **Seuil** : **< 4 h** (objectif) ; **≤ 1 h 30** (idéal).
 - **Calcul** : heures **calendaires** (nuits et week-ends comptent : vendredi 17 h → lundi 9 h = 64 h, objectif raté). Affiche la part ≤ 1 h 30 / 1 h 30 à 4 h / plus de 4 h, la part dans l'objectif et le délai médian.
 - **Fenêtre** : 12 mois.
@@ -100,6 +102,8 @@ Décisions et historique : [decisions/indicateurs-commerciaux/](decisions/indica
 ---
 
 ## À venir (décidé, non construit)
+
+- **SLA remplacement** (idée notée le 2026-12-10, à définir) : délai entre un refus (soutenance refusée ou candidature perdue) et l'envoi du profil de remplacement. Ici le client attend ; seuil à fixer.
 
 - **Motif de perte** (liste fermée) sur candidature perdue / opportunité abandonnée.
 - **Pipeline pondéré** par les taux de conversion historiques.

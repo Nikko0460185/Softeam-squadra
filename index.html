@@ -696,135 +696,107 @@
 <!-- OPPORTUNITÉ MODAL — fenêtre unique : besoin, candidatures (pushs/soutenances), gain/perte -->
 <div class="modal-overlay" id="opportunite-overlay" onclick="overlayClick(event,'opportunite-overlay')">
   <div class="modal-box" id="opportunite-modal-box" role="dialog" aria-modal="true" aria-labelledby="opportunite-modal-title">
+    <!-- SAISIE du besoin uniquement (decisions/refonte-modale-opportunite/) : les candidats et le
+         statut se gèrent dans le SUIVI (« Suivre la demande », main.js renderOppFollow()). Ouverte
+         à la création et depuis « Modifier le besoin » du suivi, qui la rouvre ensuite. -->
     <div class="modal-header">
-      <h2 id="opportunite-modal-title">Nouvelle opportunité</h2>
+      <div class="modal-header-text">
+        <h2 id="opportunite-modal-title">Nouvelle opportunité</h2>
+        <p class="modal-subtitle">Le besoin du client. Les candidats se suivent ensuite dans « Suivre la demande ».</p>
+      </div>
     </div>
     <div class="modal-body">
       <input type="hidden" id="of-id" />
       <div id="of-created-line" style="font-size:var(--text-xs);color:var(--text-muted);margin:0 0 12px" hidden></div>
 
-      <!-- Modalités regroupées à part des candidatures : ce sont 2 natures d'info différentes
-           (les conditions du besoin vs. qui y répond) — même logique que la modale Prestation
-           (Tarification / Modalités séparées). Même ordre de champs et mêmes libellés que la
-           modale Prestation pour les champs communs (Nature, Titre du profil, Client, Service
-           client, Dates, Limite d'UO) — seule différence assumée : "estimé" sur TJM/Taux
-           d'occupation, une opportunité n'a encore rien de confirmé. -->
-      <h3 class="section-title" style="margin-top:0">Modalités de l'opportunité</h3>
-      <div class="sd-fields-3col">
-      <!-- Réception de la demande (≠ date de saisie dans SQUADRA, createdAt) : point de départ de
-           l'indicateur de réactivité des Statistiques — voir decisions/indicateurs-commerciaux/. -->
+      <!-- Même ordre de champs et mêmes libellés que la modale Prestation pour les champs communs ;
+           seule différence assumée : "estimé" sur TJM/taux d'occupation, rien n'est encore confirmé. -->
+      <h3 class="form-section-title">La demande</h3>
+      <div class="sd-fields-3col of-fields">
       <div class="form-row">
+        <!-- Réception (≠ date de saisie, createdAt) : départ du SLA réactivité, voir INDICATEURS.md -->
         <div class="form-group">
           <label class="form-label" for="of-received">Demande reçue le</label>
-          <div class="form-help"><span class="req">(obligatoire pour une nouvelle opportunité)</span> Date et heure de réception de la demande client, pas de sa saisie ici. Objectif : 1er CV/book envoyé en moins de 4 h.</div>
+          <div class="form-help"><span class="req">Obligatoire</span></div>
           <div class="form-error" id="err-of-received"></div>
           <input type="datetime-local" class="form-input" id="of-received" />
         </div>
+        <div class="form-group">
+          <label class="form-label" for="of-client">Client</label>
+          <div class="form-help"><span class="req">Obligatoire</span></div>
+          <div class="form-error" id="err-of-client"></div>
+          <input type="text" class="form-input" id="of-client" placeholder="Nom de l'entreprise" oninput="autoSuggestCommercial('of-client','of-commercial')" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="of-service">Service client</label>
+          <input type="text" class="form-input" id="of-service" placeholder="Service ou pôle" />
+        </div>
+      </div>
       </div>
 
+      <h3 class="form-section-title">Le profil</h3>
+      <div class="sd-fields-3col of-fields">
       <div class="form-row">
         <div class="form-group">
+          <label class="form-label" for="of-titre">Titre du profil</label>
+          <input type="text" class="form-input" id="of-titre" placeholder="Intitulé du poste" />
+        </div>
+        <div class="form-group">
           <label class="form-label" for="of-nature">Nature</label>
-          <div class="form-help">Type de contrat avec le client, si déjà connu.</div>
           <select class="form-select" id="of-nature">
-            <option value="">— Pas encore connue —</option>
+            <option value="">Pas encore connue</option>
             <option value="mission">Mission (régie)</option>
             <option value="forfait">Forfait</option>
             <option value="projet_interne">Projet interne</option>
           </select>
         </div>
-        <div class="form-group">
-          <label class="form-label" for="of-titre">Titre du profil</label>
-          <div class="form-help">Intitulé du poste recherché.</div>
-          <input type="text" class="form-input" id="of-titre" placeholder="Intitulé du poste" />
-        </div>
-      </div>
-
-      <div class="form-row">
-        <div class="form-group">
-          <label class="form-label" for="of-client">Client</label>
-          <div class="form-help"><span class="req">(obligatoire)</span> Nom de l'entreprise cliente.</div>
-          <div class="form-error" id="err-of-client"></div>
-          <input type="text" class="form-input" id="of-client" placeholder="Nom du client" oninput="autoSuggestCommercial('of-client','of-commercial')" />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="of-service">Service client</label>
-          <div class="form-help">Département ou pôle chez le client, si utile à préciser.</div>
-          <input type="text" class="form-input" id="of-service" placeholder="Service ou pôle" />
-        </div>
-      </div>
-
-      <div class="form-row">
+        <!-- Pré-rempli si le client est dans le portefeuille d'un commercial (autoSuggestCommercial) -->
         <div class="form-group">
           <label class="form-label" for="of-commercial">Commercial attaché</label>
-          <div class="form-help">Pré-rempli automatiquement si le client correspond au portefeuille d'un commercial — modifiable à la main.</div>
           <select class="form-select" id="of-commercial"></select>
         </div>
       </div>
+      </div>
 
-      <div class="form-label" style="margin-top:12px;margin-bottom:8px">Dates</div>
-
+      <h3 class="form-section-title">Calendrier et tarif</h3>
+      <div class="sd-fields-3col of-fields">
       <div class="form-row">
         <div class="form-group">
-          <label class="form-label" for="of-start">Date de début</label>
-          <div class="form-help">Date de démarrage envisagée, pas toujours connue dès la détection.</div>
+          <label class="form-label" for="of-start">Début envisagé</label>
           <input type="date" class="form-input" id="of-start" />
         </div>
         <div class="form-group">
-          <label class="form-label" for="of-end">Date de fin prévue</label>
-          <div class="form-help">Date de fin envisagée.</div>
+          <label class="form-label" for="of-end">Fin prévue</label>
           <div class="form-error" id="err-of-end"></div>
           <input type="date" class="form-input" id="of-end" />
         </div>
-      </div>
-
-      <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="of-uo">Limite d'UO / an (j)</label>
-          <div class="form-help">Plafond annuel de jours facturables.</div>
-          <input type="number" class="form-input" id="of-uo" placeholder="Nombre de jours par an" min="0" />
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="of-status">Statut</label>
-          <div class="form-help">Se met à jour automatiquement dès qu'une candidature est ajoutée ou change.</div>
-          <select class="form-select" id="of-status">
-            <option value="ouvert">Ouvert</option>
-            <option value="pourvu">Gagnée</option>
-            <option value="abandonne">Perdue</option>
-          </select>
+          <input type="number" class="form-input" id="of-uo" placeholder="Jours par an" min="0" />
         </div>
       </div>
-      </div>
-
-      <h3 class="section-title">Tarification</h3>
-      <div class="sd-fields-3col">
       <div class="form-row">
         <div class="form-group">
           <label class="form-label" for="of-tjm">TJM estimé (€/j)</label>
-          <div class="form-help">Taux journalier moyen envisagé, pas encore confirmé.</div>
           <input type="number" class="form-input" id="of-tjm" placeholder="Montant en €/jour" min="0" />
         </div>
         <div class="form-group">
           <label class="form-label" for="of-fte">Taux d'occupation estimé</label>
-          <div class="form-help">Part du temps envisagée, pas encore confirmée (5/5 = temps plein).</div>
           <select class="form-select" id="of-fte">
-            <option value="">— Pas encore connu —</option>
-            <option value="5">5/5 — Plein temps</option>
-            <option value="4">4/5 — Partiel</option>
-            <option value="3">3/5 — Partiel</option>
+            <option value="">Pas encore connu</option>
+            <option value="5">5/5, plein temps</option>
+            <option value="4">4/5</option>
+            <option value="3">3/5</option>
           </select>
         </div>
       </div>
       </div>
-
-      <h3 class="section-title">Candidatures</h3>
-      <div id="opp-candidatures-list"></div>
-      <button class="btn-add-small" style="margin-top:8px" onclick="addCandidatureInModal()">+ Ajouter un candidat</button>
     </div>
     <div class="modal-footer">
       <button class="btn-danger" id="btn-del-opp" onclick="deleteOpportunite()" style="display:none">Supprimer</button>
       <button class="btn-secondary" onclick="cancelOpportuniteModal()">Annuler</button>
-      <button class="btn-primary" onclick="saveOpportunite()">Enregistrer</button>
+      <!-- Libellé posé par openOpportuniteModal() : « Enregistrer et suivre » à la création -->
+      <button class="btn-primary" id="btn-save-opp" onclick="saveOpportunite()">Enregistrer</button>
     </div>
   </div>
 </div>
@@ -834,21 +806,26 @@
        2026-10-12 (voir decisions/vue-prestation-macro-micro/), toujours en lecture seule — jamais
        de formulaire embarqué, "Modifier"/"Réglages de la prestation" ouvrent une modale standalone
        et reviennent ici en sortie.
-     - LEGACY (opportunité pas encore gagnée, aucune prestation) : comportement d'origine inchangé,
-       #opportunite-modal-box déplacée ici à l'ouverture (sd-opp-slot), restituée à
-       opportunite-overlay à la fermeture. -->
+     - OPPORTUNITÉ (opportunité pas encore gagnée, aucune prestation) : écran de suivi en 2
+       colonnes (#sd-opp-follow, main.js renderOppFollow()), en lecture, chaque action enregistrée
+       immédiatement — decisions/refonte-modale-opportunite/. Plus de formulaire embarqué. -->
 <div class="modal-overlay" id="suivi-demande-overlay" onclick="overlayClick(event,'suivi-demande-overlay')">
   <div class="modal-box" id="suivi-demande-box" role="dialog" aria-modal="true" aria-labelledby="suivi-demande-title">
     <div class="modal-header">
       <h2 id="suivi-demande-title">Suivre la demande</h2>
     </div>
     <div class="modal-body">
+      <!-- Suivi d'une OPPORTUNITÉ (pas encore de prestation) : écran en 2 colonnes rendu par
+           renderOppFollow() (main.js) — en-tête d'état, besoin en lecture, candidats. Masqué en
+           mode groupé ; tout le reste du corps (indicateurs, staffing, chronologie) est alors
+           masqué à son tour. Voir decisions/refonte-modale-opportunite/. -->
+      <div id="sd-opp-follow" hidden></div>
       <!-- Les blocs suivants (jusqu'à "Chronologie") ne sont visibles qu'en mode groupé. -->
       <div id="sd-entity-header" style="display:none;align-items:baseline;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px">
         <span id="sd-entity-name" style="font-size:var(--text-xl);font-weight:700"></span>
         <span id="sd-entity-commercial" style="font-size:var(--text-base);color:var(--text-dim)"></span>
       </div>
-      <h3 class="section-title" style="margin-top:0">Indicateurs</h3>
+      <h3 class="section-title" id="sd-kpis-title" style="margin-top:0">Indicateurs</h3>
       <div id="sd-kpis"></div>
       <div id="sd-charts" style="display:none;margin-top:16px"></div>
       <div id="sd-entity-actions" style="display:none;justify-content:flex-end;margin:16px 0">
@@ -861,22 +838,19 @@
         <h3 class="section-title">Consultants staffés</h3>
         <div class="list-card-body" id="sd-staffing-list"></div>
       </div>
-      <h3 class="section-title">Chronologie</h3>
+      <h3 class="section-title" id="sd-timeline-title">Chronologie</h3>
       <div id="sd-timeline"></div>
       <!-- Mode groupé uniquement : 1 bouton par opportunité distincte à l'origine de l'entité
            (voir renderSuiviDemandeGroupOppLinks() dans main.js) — ouvre la gestion des
            candidatures (pushs/soutenances), pas par consultant. Même style et même alignement à
            droite que "Réglages de la prestation" (#sd-entity-actions, juste au-dessus). -->
       <div id="sd-opp-links" style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;margin:12px 0"></div>
-      <div id="sd-opp-section">
-        <h3 class="section-title">Opportunité</h3>
-        <div id="sd-opp-slot"></div>
-      </div>
     </div>
     <div class="modal-footer">
       <button class="btn-secondary" id="sd-btn-cancel" onclick="cancelSuiviDemande()">Annuler</button>
       <button class="btn-primary" id="sd-btn-save" onclick="saveSuiviDemande()">Enregistrer</button>
-      <button class="btn-secondary" id="sd-btn-close" onclick="closeSuiviDemande()" style="display:none">Fermer</button>
+      <!-- cancelSuiviDemande() : ferme et revient au mode groupé si on venait de « Voir l'opportunité d'origine » -->
+      <button class="btn-secondary" id="sd-btn-close" onclick="cancelSuiviDemande()" style="display:none">Fermer</button>
     </div>
   </div>
 </div>

@@ -21,7 +21,7 @@ let modalRevisions = []; // [{date, tjm}]
 let modalCostRevisions = []; // [{date, coutComplet}]
 let modalAbsences = []; // [{startDate, endDate, period?: 'matin'|'apres-midi'}] — pas de raison enregistrée
 let modalCandidatures = []; // [{id, consultantId, status, bookPushes:[{id,date}], soutenances:[{id,date,resultat}]}]
-let modalWonCandidatureId = null; // set par markCandidatureWonInModal(), consommé par savePrestation()
+let modalWonCandidatureId = null; // set par followMarkWon() (suivi d'opportunité), consommé par savePrestation()
 let modalMissionEvents = []; // [{id, type: 'prolongation'|'pause'|'sortie_anticipee', date, resumeDate?}]
 let prestModalSnapshot = null; // état du formulaire à l'ouverture, pour détecter une saisie non enregistrée (cancelPrestModal())
 let oppModalSnapshot = null; // idem, pour la modale Opportunité (cancelOpportuniteModal())
@@ -2932,7 +2932,7 @@ function openPrestModal(p, forceConsId) {
   // dessous, et "Créée directement, sans opportunité au préalable" est désormais affiché dans la
   // sous-info de la carte KPI "Profils engagés" (renderSuiviDemandeKpis()) — les deux cas sont
   // donc masqués ici. showOriginBannerLinked() reste utilisée ailleurs
-  // (markCandidatureWonInModal(), juste après avoir gagné une candidature), dans le flux de
+  // (followMarkWon(), juste après avoir gagné une candidature), dans le flux de
   // création où l'Opportunité n'est pas visible.
   hideOriginBanner();
 
@@ -3585,11 +3585,9 @@ function openOpportuniteModal(opp, prefillClient) {
     document.getElementById('of-tjm').value     = opp.tjm || '';
     document.getElementById('of-fte').value     = opp.fte || '';
     document.getElementById('of-uo').value      = opp.limiteUOAn || '';
-    document.getElementById('of-status').value  = opp.status || 'ouvert';
     document.getElementById('of-received').value = opp.receivedAt || '';
     createdLine.hidden = !opp.createdAt;
     createdLine.textContent = opp.createdAt ? `Créée le ${fmtD(opp.createdAt)}` : '';
-    modalCandidatures = S.candidatures.filter(c => c.opportuniteId === opp.id).map(c => ({...c}));
   } else {
     document.getElementById('opportunite-modal-title').textContent = 'Ajouter une opportunité';
     document.getElementById('btn-del-opp').style.display = 'none';
@@ -3603,25 +3601,23 @@ function openOpportuniteModal(opp, prefillClient) {
     document.getElementById('of-tjm').value     = '';
     document.getElementById('of-fte').value     = '';
     document.getElementById('of-uo').value      = '';
-    document.getElementById('of-status').value  = 'ouvert';
     document.getElementById('of-received').value = '';
     createdLine.hidden = true; // rien à afficher tant qu'elle n'a jamais été enregistrée
-    modalCandidatures = [];
   }
+  // Création : on enchaîne sur le suivi pour positionner un candidat (saveOpportunite())
+  document.getElementById('btn-save-opp').textContent = opp ? 'Enregistrer' : 'Enregistrer et suivre';
   populateCommercialSelect('of-commercial', opp ? opp.commercialId : '');
   if (!opp) autoSuggestCommercial('of-client', 'of-commercial');
-  renderOpportuniteCandidatures();
   oppModalSnapshot = oppFormState();
   openModalA11y('opportunite-overlay');
 }
 
-// Capture l'état courant du formulaire Opportunité (champs + candidatures), pour détecter une
-// saisie non enregistrée avant de fermer la modale sans confirmation (cancelOpportuniteModal()).
+// Capture l'état courant du formulaire Opportunité, pour détecter une saisie non enregistrée
+// avant de fermer la modale sans confirmation (cancelOpportuniteModal()).
 function oppFormState() {
   const data = {};
   document.querySelectorAll('#opportunite-modal-box input, #opportunite-modal-box select, #opportunite-modal-box textarea')
     .forEach(el => { if (el.id) data[el.id] = el.value; });
-  data._candidatures = modalCandidatures;
   return JSON.stringify(data);
 }
 
@@ -3630,10 +3626,17 @@ function cancelOpportuniteModal() {
     if (!confirm('Des modifications non enregistrées seront perdues. Annuler quand même ?')) return;
   }
   closeModal('opportunite-overlay');
+  // Venait de « Modifier le besoin » : retour au suivi de cette opportunité
+  if (oppReturnToFollowId) {
+    const opp = S.opportunites.find(o => o.id === oppReturnToFollowId);
+    oppReturnToFollowId = null;
+    if (opp) openSuiviDemande(null, opp);
+  }
 }
 
-// Écrit l'état courant du formulaire + modalCandidatures dans S, sans fermer la modale.
-// Retourne l'id de l'opportunité, ou null si la validation échoue.
+// Écrit le besoin saisi dans S, sans fermer la modale — les candidatures ne sont plus gérées
+// ici mais dans le suivi (renderOppFollow()). Retourne l'id de l'opportunité, ou null si la
+// validation échoue.
 function commitOpportuniteFromForm() {
   const id            = document.getElementById('of-id').value;
   const client        = document.getElementById('of-client').value.trim();
@@ -3645,7 +3648,9 @@ function commitOpportuniteFromForm() {
   const tjm           = parseFloat(document.getElementById('of-tjm').value) || undefined;
   const fte           = parseInt(document.getElementById('of-fte').value) || undefined;
   const limiteUOAn    = parseInt(document.getElementById('of-uo').value) || undefined;
-  const status        = document.getElementById('of-status').value;
+  // Statut : plus saisi ici. Conservé tel quel en édition (il se déduit des candidatures, ou
+  // se règle dans le suivi quand il n'y en a aucune) ; « ouvert » à la création.
+  const status        = (id && S.opportunites.find(o => o.id === id)?.status) || 'ouvert';
   const commercialId  = document.getElementById('of-commercial').value || undefined;
   // Date + heure de réception de la demande client ('YYYY-MM-DDTHH:MM', heure locale) — distincte
   // de createdAt (date de saisie). Obligatoire à la création seulement : les opportunités saisies
@@ -3680,10 +3685,6 @@ function commitOpportuniteFromForm() {
   const existing = id ? S.opportunites.find(o => o.id === id) : null;
   const createdAt = existing ? existing.createdAt : new Date().toISOString().slice(0,10);
 
-  // Remplace toutes les candidatures de cette opportunité par l'état courant du buffer —
-  // les lignes sans consultant choisi (brouillon abandonné) sont ignorées.
-  const kept = modalCandidatures.filter(c => c.consultantId);
-
   const opp = { id: oppId, client, clientService, titre, startDate, endDate, nature, tjm, fte, limiteUOAn, createdAt, receivedAt, status, commercialId };
   if (id) {
     const i = S.opportunites.findIndex(o => o.id === id);
@@ -3692,17 +3693,13 @@ function commitOpportuniteFromForm() {
     S.opportunites.push(opp);
   }
 
-  S.candidatures = S.candidatures.filter(c => c.opportuniteId !== oppId)
-    .concat(kept.map(c => ({ ...c, opportuniteId: oppId })));
-
   // Dès qu'il y a au moins une candidature, le statut de l'opportunité se déduit de leur
   // composition plutôt que de se déclarer à la main (simplification volontaire — la nuance
   // "perdue par le consultant" vs "perdue par le client" est mise de côté pour l'instant, voir
   // BACKLOG.md) : une candidature gagnée suffit à la rendre gagnée ; toutes perdues la rendent
   // perdue ; dès qu'une candidature active (en attente) existe à nouveau, elle redevient
-  // ouverte automatiquement — pas besoin de repasser le statut à la main après un nouvel ajout.
-  // Sans aucune candidature, le champ Statut du formulaire (déjà écrit ci-dessus) reste la seule
-  // source (ex : une opportunité abandonnée avant même qu'un candidat n'ait été proposé).
+  // ouverte automatiquement. Sans aucune candidature, le statut se règle dans le suivi
+  // (« Marquer l'opportunité perdue » / « Rouvrir », followSetOppStatus()).
   recomputeOpportuniteStatus(oppId);
 
   save();
@@ -3710,11 +3707,18 @@ function commitOpportuniteFromForm() {
 }
 
 function saveOpportunite() {
+  const isNew = !document.getElementById('of-id').value;
   const oppId = commitOpportuniteFromForm();
   if (oppId === null) return;
   closeModal('opportunite-overlay');
   render();
   showToast('Opportunité enregistrée', 'success');
+  // Création : on enchaîne sur le suivi pour positionner un candidat (SLA < 4 h) ;
+  // « Modifier le besoin » : retour au suivi d'où l'on venait.
+  if (isNew || oppReturnToFollowId === oppId) {
+    oppReturnToFollowId = null;
+    openSuiviDemande(null, S.opportunites.find(o => o.id === oppId));
+  }
 }
 
 function deleteOpportunite() {
@@ -3726,189 +3730,368 @@ function deleteOpportunite() {
   if (!confirm(msg)) return;
   S.candidatures = S.candidatures.filter(c=>c.opportuniteId!==id);
   S.opportunites = S.opportunites.filter(o=>o.id!==id);
-  save(); closeSuiviDemande(); render();
+  // Supprimée depuis « Modifier le besoin » : plus de suivi où revenir
+  oppReturnToFollowId = null;
+  save(); closeModal('opportunite-overlay'); closeSuiviDemande(); render();
   showToast('Opportunité supprimée');
 }
 
-// ─── CANDIDATURES — édition imbriquée dans la modale Opportunité ─────────────
-function renderOpportuniteCandidatures() {
-  const el = document.getElementById('opp-candidatures-list');
-  if (!modalCandidatures.length) {
-    el.innerHTML = `<div style="font-size:var(--text-sm);color:var(--text-muted);padding:6px 0 10px">Aucun candidat pour l'instant.</div>`;
-    refreshSuiviDemandeIfOpen();
-    return;
+// ─── SUIVI D'UNE OPPORTUNITÉ — « Suivre la demande » en 2 colonnes ────────────
+// decisions/refonte-modale-opportunite/ : la saisie du besoin (modale Opportunité) et le suivi des
+// candidats sont séparés. Le suivi est en lecture : en-tête d'état (statut + SLA réactivité), le
+// besoin à gauche (« Modifier le besoin » rouvre la saisie), les candidats à droite avec leur
+// avancement. Chaque action sur un candidat est ENREGISTRÉE IMMÉDIATEMENT (plus de brouillon),
+// puis l'écran est redessiné — une erreur se corrige par « Supprimer » dans le détail.
+let oppFollowForm = null;       // { candId, kind: 'push' | 'sout' } ou { kind: 'cand' } : mini-formulaire ouvert
+let oppReturnToFollowId = null; // id d'opportunité dont rouvrir le suivi en sortie de « Modifier le besoin »
+
+function followOpp() { return suiviDemandeOpp ? S.opportunites.find(o => o.id === suiviDemandeOpp.id) : null; }
+function fmtDT(dt) { return dt ? `${fmtD(dt.slice(0, 10))} à ${dt.slice(11, 16)}` : ''; }
+function nowTimeStr() { const n = new Date(); return `${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`; }
+
+// SLA réactivité — règle du 2026-12-10 (INDICATEURS.md) : SEUL LE TOUT PREMIER ENVOI DE
+// L'OPPORTUNITÉ compte (le 1er candidat poussé). Un 2e profil poussé plus tard ou un remplacement
+// montrent qu'on a fait le travail mais ne dégradent pas le SLA. Heures calendaires, objectif < 4 h.
+// Retourne { any, first: {candId, p} | null, h: délai en heures | null }.
+function oppFirstPush(opp) {
+  const all = S.candidatures.filter(c => c.opportuniteId === opp.id)
+    .flatMap(c => (c.bookPushes || []).map(p => ({ candId: c.id, p })));
+  // Un envoi sans heure (saisi avant ce champ) rend l'ordre incertain : non mesurable
+  if (!all.length || all.some(x => !x.p.time)) return { any: all.length > 0, first: null, h: null };
+  all.sort((a, b) => pushDateTime(a.p) - pushDateTime(b.p));
+  const h = opp.receivedAt ? (pushDateTime(all[0].p) - new Date(opp.receivedAt)) / 3600000 : null;
+  return { any: true, first: all[0], h: h !== null && h >= 0 ? h : null };
+}
+function slaTag(h) {
+  return h <= REACTIVITE_OBJECTIF_H
+    ? `<span class="status-pill pill-cand-gagnee">1er envoi en ${fmtHeures(h)} · SLA tenu</span>`
+    : `<span class="status-pill pill-cand-perdue">1er envoi en ${fmtHeures(h)} · SLA dépassé</span>`;
+}
+// Tant qu'aucun envoi n'est parti : temps restant, ou alerte au-delà de 4 h
+function slaPendingTag(opp) {
+  if (!opp.receivedAt || opp.status !== 'ouvert') return '';
+  const e = (new Date() - new Date(opp.receivedAt)) / 3600000;
+  return e <= REACTIVITE_OBJECTIF_H
+    ? `<span class="status-pill pill-arrivee">Reçue il y a ${fmtHeures(e)} · ${fmtHeures(REACTIVITE_OBJECTIF_H - e)} restantes</span>`
+    : `<span class="status-pill pill-cand-perdue">Reçue il y a ${fmtHeures(e)} · aucun envoi</span>`;
+}
+
+// Avancement d'un candidat : Envoi → Soutenance → Décision. Une étape « faite » a sa date ; la
+// première étape non faite est l'étape en cours (aria-current), sauf candidature déjà close.
+function oppCandSteps(opp, cand, slaH) {
+  const pushes = (cand.bookPushes || []).slice().sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  const souts  = (cand.soutenances || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+  const first  = pushes[0];
+  let envoi = 'à faire';
+  if (first) {
+    envoi = fmtD(first.date) + (first.time ? ' · ' + first.time : '');
+    // Délai affiché uniquement pour le candidat qui porte le 1er envoi de l'opportunité (le SLA)
+    if (slaH !== null && slaH !== undefined) envoi += ` (${fmtHeures(slaH)})`;
+    if (pushes.length > 1) envoi += ` · ${pushes.length} envois`;
   }
-  const usedConsIds = modalCandidatures.map(c => c.consultantId).filter(Boolean);
-
-  el.innerHTML = modalCandidatures.map(cand => {
-    const isPersisted = S.candidatures.some(c => c.id === cand.id);
-    const cons = S.consultants.find(c => c.id === cand.consultantId);
-
-    const consHeader = isPersisted
-      ? `<span style="flex:1;font-size:var(--text-base);font-weight:600">${cons ? cons.name : 'Consultant supprimé'}</span>`
-      : `<select class="form-select" style="flex:1" onchange="setCandidatureConsultant('${cand.id}', this.value)">
-          <option value="">— Choisir un consultant —</option>
-          ${S.consultants.filter(c => c.id===cand.consultantId || !usedConsIds.includes(c.id))
-            .map(c => `<option value="${c.id}" ${c.id===cand.consultantId?'selected':''}>${c.name}</option>`).join('')}
-        </select>`;
-
-    // Résumé lecture seule uniquement : le bloc Prestation complet est déjà affiché juste
-    // au-dessus dans "Suivre la demande" dès que l'opportunité est gagnée, pas besoin d'un
-    // 2e accès pour le modifier ici.
-    const missionBlock = (cand.status==='gagnee' && cand.prestationId && S.prestations.find(p=>p.id===cand.prestationId))
-      ? (() => { const p = S.prestations.find(x=>x.id===cand.prestationId); const pStatus = prestationStatus(p); return `
-        <div style="display:flex;align-items:center;gap:8px;padding:8px 0;font-size:var(--text-sm);color:var(--text-dim)">
-          <span class="status-pill pill-${pStatus}">${statusLabel(pStatus)}</span>
-          <span>${fmtD(p.startDate)} → ${fmtD(p.endDate)} · ${currentTjm(p).toLocaleString('fr-FR')} €/j</span>
-        </div>`; })()
-      : '';
-
-    const actions = cand.status === 'en_attente' ? `
-        <button class="btn-icon" title="Marquer gagnée" aria-label="Marquer cette candidature gagnée" style="color:var(--green)" onclick="markCandidatureWonInModal('${cand.id}')">✓</button>
-        <button class="btn-icon" title="Marquer perdue" aria-label="Marquer cette candidature perdue" style="color:var(--red)" onclick="markCandidatureLostInModal('${cand.id}')">✗</button>` : '';
-    const removeBtn = cand.status !== 'gagnee'
-      ? `<button class="btn-icon" title="Retirer ce candidat" aria-label="Retirer ce candidat" onclick="removeCandidatureInModal('${cand.id}')">×</button>` : '';
-
-    const pushRows = (cand.bookPushes||[]).map(p => `
-      <div class="revision-item">
-        <span class="revision-date">${fmtD(p.date)}${p.time ? ' à ' + p.time : ''}</span>
-        <button class="btn-icon" title="Supprimer" aria-label="Supprimer ce push de book" style="width:22px;height:22px;font-size:var(--text-sm);margin-left:auto" onclick="removeBookPushInModal('${cand.id}','${p.id}')">×</button>
-      </div>`).join('') || `<div style="font-size:var(--text-sm);color:var(--text-muted);padding:4px 0">Aucun push.</div>`;
-    const soutRows = (cand.soutenances||[]).map(s => {
-      const cls = s.resultat === 'validee' ? 'delta-up' : s.resultat === 'refusee' ? 'delta-down' : '';
-      return `
-      <div class="revision-item">
-        <span class="revision-date">${fmtD(s.date)}</span>
-        <span class="revision-delta ${cls}">${resultatSoutenanceLabel(s.resultat)}</span>
-        <button class="btn-icon" title="Supprimer" aria-label="Supprimer cette soutenance" style="width:22px;height:22px;font-size:var(--text-sm);margin-left:auto" onclick="removeSoutenanceInModal('${cand.id}','${s.id}')">×</button>
-      </div>`;
-    }).join('') || `<div style="font-size:var(--text-sm);color:var(--text-muted);padding:4px 0">Aucune soutenance.</div>`;
-
-    return `
-      <div class="opp-cand-card">
-        <div class="opp-cand-header">
-          ${consHeader}
-          <span class="status-pill pill-cand-${cand.status}">${candidatureStatusLabel(cand.status)}</span>
-          ${actions}${removeBtn}
-        </div>
-        ${missionBlock}
-        <div class="opp-cand-body">
-          <div class="opp-cand-sublist">
-            <div class="form-label" style="font-size:var(--text-xs);margin-bottom:4px">Pushs de book/CV</div>
-            <div class="revision-list">${pushRows}</div>
-            <div class="add-revision-row">
-              <input type="date" class="form-input" id="push-date-${cand.id}" style="flex:1" aria-label="Date d'envoi du CV/book" />
-              <input type="time" class="form-input" id="push-time-${cand.id}" style="flex:1" aria-label="Heure d'envoi du CV/book" />
-              <button class="btn-add-small" onclick="addBookPushInModal('${cand.id}')">+ Ajouter</button>
-            </div>
-          </div>
-          <div class="opp-cand-sublist">
-            <div class="form-label" style="font-size:var(--text-xs);margin-bottom:4px">Soutenances</div>
-            <div class="revision-list">${soutRows}</div>
-            <div class="add-revision-row">
-              <input type="date" class="form-input" id="sout-date-${cand.id}" style="flex:1" />
-              <select class="form-select" id="sout-resultat-${cand.id}" style="flex:1">
-                <option value="en_attente">En attente</option>
-                <option value="validee">Validée</option>
-                <option value="refusee">Refusée</option>
-              </select>
-              <button class="btn-add-small" onclick="addSoutenanceInModal('${cand.id}')">+ Ajouter</button>
-            </div>
-          </div>
-        </div>
-      </div>`;
-  }).join('');
-  refreshSuiviDemandeIfOpen();
+  const lastS   = souts[souts.length - 1];
+  const decided = cand.status === 'gagnee' || cand.status === 'perdue';
+  const steps = [
+    { label: 'Envoi', detail: envoi, done: !!first },
+    { label: 'Soutenance', detail: lastS ? `${fmtD(lastS.date)} · ${resultatSoutenanceLabel(lastS.resultat).toLowerCase()}` : 'à venir', done: !!lastS && lastS.resultat !== 'en_attente' },
+    { label: 'Décision', detail: cand.status === 'gagnee' ? 'gagnée' : cand.status === 'perdue' ? 'perdue' : 'à venir', done: decided },
+  ];
+  const cur = decided ? -1 : steps.findIndex(s => !s.done);
+  return `<ol class="of-steps" aria-label="Avancement">${steps.map((s, i) => `
+      <li class="of-step${s.done ? ' is-done' : i === cur ? ' is-current' : ''}"${i === cur ? ' aria-current="step"' : ''}>
+        <span class="of-dot" aria-hidden="true"></span>
+        <span class="of-step-txt"><b>${s.label}</b><span>${s.detail}</span></span>
+      </li>`).join('')}</ol>`;
 }
 
-function addCandidatureInModal() {
-  modalCandidatures.push({ id: genId(), consultantId: '', status: 'en_attente', bookPushes: [], soutenances: [] });
-  renderOpportuniteCandidatures();
-}
+function oppCandCard(opp, cand, fp) {
+  // Ce candidat porte-t-il le 1er envoi de l'opportunité (seul compté dans le SLA) ?
+  const slaH = fp.first && fp.first.candId === cand.id ? fp.h : null;
+  const cons = S.consultants.find(c => c.id === cand.consultantId);
+  const name = cons ? cons.name : 'Consultant supprimé';
+  const hasPush = (cand.bookPushes || []).length > 0;
+  const tag = cand.status === 'gagnee' ? ['pill-cand-gagnee', 'Gagnée']
+    : cand.status === 'perdue' ? ['pill-cand-perdue', 'Perdue']
+    : !hasPush ? ['pill-arrivee', 'CV à envoyer'] : ['pill-cand-en_attente', 'En attente'];
 
-function setCandidatureConsultant(candId, consultantId) {
-  const cand = modalCandidatures.find(c => c.id === candId);
-  if (!cand) return;
-  if (consultantId && modalCandidatures.some(c => c.id!==candId && c.consultantId===consultantId)) {
-    showToast('Ce consultant est déjà candidat sur cette opportunité', 'error');
-    renderOpportuniteCandidatures();
-    return;
+  // Mission née de cette candidature : résumé + accès à son suivi (mode groupé)
+  const prest = cand.status === 'gagnee' && cand.prestationId ? S.prestations.find(p => p.id === cand.prestationId) : null;
+  const mission = prest ? `
+      <div class="of-mission">
+        <span class="status-pill pill-${prestationStatus(prest)}">${statusLabel(prestationStatus(prest))}</span>
+        <span>Mission du ${fmtD(prest.startDate)} au ${fmtD(effectiveEnd(prest))}</span>
+        <button class="btn-secondary" onclick="followOpenPrestation('${prest.id}')">Voir la prestation</button>
+      </div>` : '';
+
+  // Mini-formulaire ouvert sur ce candidat (un seul à la fois dans l'écran)
+  let mini = '';
+  if (oppFollowForm && oppFollowForm.candId === cand.id && oppFollowForm.kind === 'push') {
+    mini = `
+      <div class="of-mini">
+        <span class="form-label">Ajouter un envoi de CV/book</span>
+        <div class="of-mini-row">
+          <div class="form-group"><label class="form-label" for="of-push-date">Date d'envoi</label><input type="date" class="form-input" id="of-push-date" value="${todayStr()}" /></div>
+          <div class="form-group"><label class="form-label" for="of-push-time">Heure</label><input type="time" class="form-input" id="of-push-time" value="${nowTimeStr()}" /></div>
+          <button class="btn-secondary" onclick="followToggleForm('${cand.id}','push')">Annuler</button>
+          <button class="btn-primary" onclick="followAddPush('${cand.id}')">Enregistrer l'envoi</button>
+        </div>
+      </div>`;
+  } else if (oppFollowForm && oppFollowForm.candId === cand.id && oppFollowForm.kind === 'sout') {
+    mini = `
+      <div class="of-mini">
+        <span class="form-label">Ajouter une soutenance</span>
+        <div class="of-mini-row">
+          <div class="form-group"><label class="form-label" for="of-sout-date">Date</label><input type="date" class="form-input" id="of-sout-date" value="${todayStr()}" /></div>
+          <div class="form-group"><label class="form-label" for="of-sout-resultat">Résultat</label>
+            <select class="form-select" id="of-sout-resultat"><option value="en_attente">En attente</option><option value="validee">Validée</option><option value="refusee">Refusée</option></select></div>
+          <button class="btn-secondary" onclick="followToggleForm('${cand.id}','sout')">Annuler</button>
+          <button class="btn-primary" onclick="followAddSout('${cand.id}')">Enregistrer la soutenance</button>
+        </div>
+      </div>`;
   }
-  cand.consultantId = consultantId;
+
+  // Détail des envois et soutenances, pour corriger une erreur (suppression explicite)
+  const nP = (cand.bookPushes || []).length, nS = (cand.soutenances || []).length;
+  const history = (nP || nS) ? `
+      <details class="of-history">
+        <summary>Détail : ${nP} envoi${nP > 1 ? 's' : ''}, ${nS} soutenance${nS > 1 ? 's' : ''}</summary>
+        <ul>
+          ${(cand.bookPushes || []).map(p => `<li><span>Envoi du ${fmtD(p.date)}${p.time ? ' à ' + p.time : ''}</span><button class="of-link-btn" onclick="followDeletePush('${cand.id}','${p.id}')">Supprimer<span class="visually-hidden"> l'envoi du ${fmtD(p.date)}</span></button></li>`).join('')}
+          ${(cand.soutenances || []).map(s => `<li><span>Soutenance du ${fmtD(s.date)} · ${resultatSoutenanceLabel(s.resultat).toLowerCase()}</span><button class="of-link-btn" onclick="followDeleteSout('${cand.id}','${s.id}')">Supprimer<span class="visually-hidden"> la soutenance du ${fmtD(s.date)}</span></button></li>`).join('')}
+        </ul>
+      </details>` : '';
+
+  const actions = cand.status === 'en_attente' ? `
+        <button class="btn-secondary" onclick="followToggleForm('${cand.id}','push')">Ajouter un envoi</button>
+        <button class="btn-secondary" onclick="followToggleForm('${cand.id}','sout')">Ajouter une soutenance</button>
+        <span class="of-spacer"></span>
+        <button class="btn-secondary" onclick="followRemoveCandidate('${cand.id}')">Retirer</button>
+        <button class="btn-secondary" onclick="followMarkLost('${cand.id}')">Perdue</button>
+        <button class="btn-primary" onclick="followMarkWon('${cand.id}')">Gagnée</button>`
+    : cand.status === 'perdue' ? `
+        <span class="of-spacer"></span>
+        <button class="btn-secondary" onclick="followRemoveCandidate('${cand.id}')">Retirer</button>
+        <button class="btn-secondary" onclick="followReopen('${cand.id}')">Remettre en attente</button>` : '';
+
+  // Avatar à la couleur du consultant, comme dans la colonne de gauche et la Vue liste
+  const color = cons ? consColor(cons.id) : 'var(--neutral)';
+  const avatar = `<span class="avatar" aria-hidden="true" style="background:${color}22;color:${color}">${cons ? initials(cons.name) : '?'}</span>`;
+  return `
+    <article class="of-panel" aria-label="Candidat ${name}">
+      <div class="of-cand-top">
+        ${avatar}
+        <div class="of-cand-name"><strong>${name}</strong><small>${cons?.role || ''}</small></div>
+        <span class="status-pill ${tag[0]}">${tag[1]}</span>
+        ${slaH !== null ? slaTag(slaH) : ''}
+      </div>
+      ${oppCandSteps(opp, cand, slaH)}
+      ${mission}${mini}${history}
+      ${actions ? `<div class="of-actions">${actions}</div>` : ''}
+    </article>`;
 }
 
-function removeCandidatureInModal(candId) {
-  if (!confirm('Retirer ce candidat ?')) return;
-  modalCandidatures = modalCandidatures.filter(c => c.id !== candId);
-  renderOpportuniteCandidatures();
+function renderOppFollow() {
+  const el  = document.getElementById('sd-opp-follow');
+  const opp = followOpp();
+  if (!opp) { el.innerHTML = ''; return; }
+  const cands = S.candidatures.filter(c => c.opportuniteId === opp.id);
+  const commercial = S.commerciaux.find(c => c.id === opp.commercialId);
+  document.getElementById('suivi-demande-title').textContent = opp.client + (opp.titre ? ' · ' + opp.titre : '');
+
+  const sub = [
+    opp.receivedAt ? `Reçue le ${fmtDT(opp.receivedAt)}` : (opp.createdAt ? `Saisie le ${fmtD(opp.createdAt)}` : ''),
+    commercial ? commercial.name : '',
+    opp.nature ? natureLabel(opp.nature) : '',
+  ].filter(Boolean).join(' · ');
+
+  const kv = [
+    ['Client', opp.client + (opp.clientService ? ' · ' + opp.clientService : '')],
+    ['Profil', opp.titre],
+    ['Nature', opp.nature ? natureLabel(opp.nature) : ''],
+    ['Commercial', commercial?.name],
+    ['Dates envisagées', opp.startDate || opp.endDate ? `${opp.startDate ? fmtD(opp.startDate) : '?'} → ${opp.endDate ? fmtD(opp.endDate) : '?'}` : ''],
+    ['Limite d\'UO', opp.limiteUOAn ? `${opp.limiteUOAn} j / an` : ''],
+    ['TJM estimé', opp.tjm ? `${opp.tjm.toLocaleString('fr-FR')} €/j${opp.fte ? ' · ' + opp.fte + '/5' : ''}` : ''],
+  ].filter(([, v]) => v);
+
+  // Statut manuel seulement quand aucun candidat ne le détermine (recomputeOpportuniteStatus())
+  const active = cands.some(c => c.status === 'en_attente');
+  const won    = cands.some(c => c.status === 'gagnee');
+  const statusAction = (!active && !won && opp.status === 'ouvert')
+    ? `<button class="btn-secondary" onclick="followSetOppStatus('abandonne')">Marquer l'opportunité perdue</button>`
+    : (!won && opp.status === 'abandonne')
+      ? `<button class="btn-secondary" onclick="followSetOppStatus('ouvert')">Rouvrir l'opportunité</button>` : '';
+
+  const used = cands.map(c => c.consultantId);
+  const free = S.consultants.filter(c => !used.includes(c.id));
+  const addForm = oppFollowForm && oppFollowForm.kind === 'cand' ? `
+      <div class="of-mini">
+        <div class="of-mini-row">
+          <div class="form-group"><label class="form-label" for="of-new-cand">Consultant</label>
+            <select class="form-select" id="of-new-cand"><option value="">Choisir un consultant</option>${free.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}</select></div>
+          <button class="btn-secondary" onclick="followToggleForm(null,'cand')">Annuler</button>
+          <button class="btn-primary" onclick="followAddCandidate()">Ajouter le candidat</button>
+        </div>
+      </div>` : '';
+
+  // ── Indicateurs de l'opportunité (bande du bas, comme le suivi de prestation)
+  const fp = oppFirstPush(opp);
+  const allPushes = cands.flatMap(c => c.bookPushes || []);
+  const allSouts  = cands.flatMap(c => c.soutenances || []);
+  const nVal = allSouts.filter(s => s.resultat === 'validee').length;
+  const nRef = allSouts.filter(s => s.resultat === 'refusee').length;
+  const firstPushDate = allPushes.map(p => p.date).sort()[0];
+  const firstSoutDate = allSouts.map(s => s.date).sort()[0];
+  const slaTile = fp.h !== null
+    ? `<div class="stat-value">${fmtHeures(fp.h)}</div><div class="stat-sub">${slaTag(fp.h)}</div>`
+    : !fp.any && opp.receivedAt && opp.status === 'ouvert'
+      ? `<div class="stat-value">—</div><div class="stat-sub">${slaPendingTag(opp)}</div>`
+      : `<div class="stat-value">—</div><div class="stat-sub">${!opp.receivedAt ? 'Heure de réception non renseignée' : fp.any ? 'Heure d\'envoi manquante' : 'Aucun envoi'}</div>`;
+  const kpis = `
+    <section class="of-kpis" aria-label="Indicateurs de l'opportunité">
+      <span class="of-panel-title">Indicateurs de l'opportunité</span>
+      <div class="of-kpis-grid">
+        <div class="stat-card"><div class="stat-label-row"><span class="stat-label">Réactivité · 1er envoi</span><span class="ind-tag ind-sla">SLA</span></div>${slaTile}</div>
+        <div class="stat-card"><div class="stat-label-row"><span class="stat-label">Envois de CV/book</span></div><div class="stat-value">${allPushes.length}</div><div class="stat-sub">pour ${cands.length} candidat${cands.length > 1 ? 's' : ''}</div></div>
+        <div class="stat-card"><div class="stat-label-row"><span class="stat-label">Soutenances</span></div><div class="stat-value">${allSouts.length}</div><div class="stat-sub">${nVal} validée${nVal > 1 ? 's' : ''}, ${nRef} refusée${nRef > 1 ? 's' : ''}</div></div>
+        <div class="stat-card"><div class="stat-label-row"><span class="stat-label">Envoi → 1re soutenance</span></div><div class="stat-value">${firstPushDate && firstSoutDate && firstSoutDate >= firstPushDate ? Math.round((new Date(firstSoutDate + 'T00:00:00') - new Date(firstPushDate + 'T00:00:00')) / 86400000) + ' j' : '—'}</div><div class="stat-sub">depuis le 1er envoi</div></div>
+      </div>
+    </section>`;
+
+  el.innerHTML = `
+    <div class="of-head">
+      <span class="of-head-sub">${sub}</span>
+      <span class="status-pill pill-opp-${opp.status}">${opportuniteStatusLabel(opp.status)}</span>
+    </div>
+    <div class="of-cols">
+      <aside class="of-panel" aria-label="Le besoin">
+        <span class="of-panel-title">Le besoin</span>
+        <dl class="of-kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+        <button class="btn-secondary" onclick="followEditNeed()">Modifier le besoin</button>
+        ${statusAction}
+      </aside>
+      <div class="of-cands">
+        <div class="of-cands-head">
+          <span class="of-panel-title">Candidats (${cands.length})</span>
+          ${!fp.any ? slaPendingTag(opp) : ''}
+          ${free.length ? `<button class="btn-primary" onclick="followToggleForm(null,'cand')">+ Ajouter un candidat</button>` : ''}
+        </div>
+        ${addForm}
+        ${cands.length ? cands.map(c => oppCandCard(opp, c, fp)).join('') : `<p class="of-empty">Aucun candidat pour l'instant. Objectif : un 1er CV envoyé moins de 4 h après réception.</p>`}
+      </div>
+    </div>
+    ${kpis}`;
 }
 
-function addBookPushInModal(candId) {
-  const cand = modalCandidatures.find(c => c.id === candId);
-  const fieldId = `push-date-${candId}`;
-  const timeId  = `push-time-${candId}`;
-  clearFieldErrors([fieldId, timeId]);
-  const date = document.getElementById(fieldId).value;
-  const time = document.getElementById(timeId).value;
-  if (!date) { markFieldInvalid(fieldId); showToast('Saisissez une date', 'error'); document.getElementById(fieldId).focus(); return; }
-  // Heure obligatoire : l'indicateur de réactivité (réception → 1er envoi < 4 h) se mesure en
-  // heures. Les envois saisis avant ce champ n'ont pas d'heure (time absent) et restent valides.
-  if (!time) { markFieldInvalid(timeId); showToast('Saisissez l\'heure d\'envoi', 'error'); document.getElementById(timeId).focus(); return; }
+// ── Actions du suivi : toutes enregistrées immédiatement ──
+function oppFollowCommit(msg) {
+  save(); render(); renderOppFollow();
+  if (msg) showToast(msg, 'success');
+}
+function followToggleForm(candId, kind) {
+  const same = oppFollowForm && oppFollowForm.kind === kind && oppFollowForm.candId === candId;
+  oppFollowForm = same ? null : { candId, kind };
+  renderOppFollow();
+  const first = document.querySelector('#sd-opp-follow .of-mini input, #sd-opp-follow .of-mini select');
+  if (first) first.focus();
+}
+function followAddCandidate() {
+  const opp = followOpp();
+  const consultantId = document.getElementById('of-new-cand').value;
+  clearFieldErrors(['of-new-cand']);
+  if (!consultantId) { markFieldInvalid('of-new-cand'); showToast('Choisissez un consultant', 'error'); document.getElementById('of-new-cand').focus(); return; }
+  S.candidatures.push({ id: genId(), opportuniteId: opp.id, consultantId, status: 'en_attente', bookPushes: [], soutenances: [] });
+  recomputeOpportuniteStatus(opp.id);
+  oppFollowForm = null;
+  oppFollowCommit('Candidat ajouté');
+}
+function followRemoveCandidate(candId) {
+  if (!confirm('Retirer ce candidat de l\'opportunité ? Ses envois et soutenances seront supprimés.')) return;
+  const cand = S.candidatures.find(c => c.id === candId);
+  S.candidatures = S.candidatures.filter(c => c.id !== candId);
+  if (cand) recomputeOpportuniteStatus(cand.opportuniteId);
+  oppFollowCommit('Candidat retiré');
+}
+function followAddPush(candId) {
+  const cand = S.candidatures.find(c => c.id === candId);
+  clearFieldErrors(['of-push-date', 'of-push-time']);
+  const date = document.getElementById('of-push-date').value;
+  const time = document.getElementById('of-push-time').value;
+  if (!date) { markFieldInvalid('of-push-date'); showToast('Saisissez la date d\'envoi', 'error'); document.getElementById('of-push-date').focus(); return; }
+  // Heure obligatoire : le SLA réactivité se mesure en heures (INDICATEURS.md)
+  if (!time) { markFieldInvalid('of-push-time'); showToast('Saisissez l\'heure d\'envoi', 'error'); document.getElementById('of-push-time').focus(); return; }
   cand.bookPushes = cand.bookPushes || [];
   cand.bookPushes.push({ id: genId(), date, time });
-  cand.bookPushes.sort((a,b) => (a.date + (a.time||'')).localeCompare(b.date + (b.time||'')));
-  renderOpportuniteCandidatures();
+  cand.bookPushes.sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  oppFollowForm = null;
+  oppFollowCommit('Envoi enregistré');
 }
-function removeBookPushInModal(candId, pushId) {
-  if (!confirm('Supprimer ce push ?')) return;
-  const cand = modalCandidatures.find(c => c.id === candId);
-  cand.bookPushes = cand.bookPushes.filter(p => p.id !== pushId);
-  renderOpportuniteCandidatures();
+function followDeletePush(candId, pushId) {
+  if (!confirm('Supprimer cet envoi ?')) return;
+  const cand = S.candidatures.find(c => c.id === candId);
+  cand.bookPushes = (cand.bookPushes || []).filter(p => p.id !== pushId);
+  oppFollowCommit('Envoi supprimé');
 }
-
-function addSoutenanceInModal(candId) {
-  const cand = modalCandidatures.find(c => c.id === candId);
-  const fieldId  = `sout-date-${candId}`;
-  clearFieldErrors([fieldId]);
-  const date     = document.getElementById(fieldId).value;
-  const resultat = document.getElementById(`sout-resultat-${candId}`).value;
-  if (!date) { markFieldInvalid(fieldId); showToast('Saisissez une date', 'error'); document.getElementById(fieldId).focus(); return; }
+function followAddSout(candId) {
+  const cand = S.candidatures.find(c => c.id === candId);
+  clearFieldErrors(['of-sout-date']);
+  const date = document.getElementById('of-sout-date').value;
+  const resultat = document.getElementById('of-sout-resultat').value;
+  if (!date) { markFieldInvalid('of-sout-date'); showToast('Saisissez la date de soutenance', 'error'); document.getElementById('of-sout-date').focus(); return; }
   cand.soutenances = cand.soutenances || [];
   cand.soutenances.push({ id: genId(), date, resultat });
-  cand.soutenances.sort((a,b) => a.date.localeCompare(b.date));
-  renderOpportuniteCandidatures();
+  cand.soutenances.sort((a, b) => a.date.localeCompare(b.date));
+  oppFollowForm = null;
+  oppFollowCommit('Soutenance enregistrée');
 }
-function removeSoutenanceInModal(candId, soutId) {
+function followDeleteSout(candId, soutId) {
   if (!confirm('Supprimer cette soutenance ?')) return;
-  const cand = modalCandidatures.find(c => c.id === candId);
-  cand.soutenances = cand.soutenances.filter(s => s.id !== soutId);
-  renderOpportuniteCandidatures();
+  const cand = S.candidatures.find(c => c.id === candId);
+  cand.soutenances = (cand.soutenances || []).filter(s => s.id !== soutId);
+  oppFollowCommit('Soutenance supprimée');
 }
-
-// Gagnée/perdue committent immédiatement (pas d'attente du bouton Enregistrer global) : ce
-// sont des transitions d'état qu'on ne veut pas perdre si la modale est ensuite annulée.
-function markCandidatureLostInModal(candId) {
-  const cand = modalCandidatures.find(c => c.id === candId);
+function followMarkLost(candId) {
+  const cand = S.candidatures.find(c => c.id === candId);
   if (!cand) return;
   cand.status = 'perdue';
-  if (commitOpportuniteFromForm() === null) return;
-  renderOpportuniteCandidatures();
-  render();
-  showToast('Candidature marquée perdue');
+  recomputeOpportuniteStatus(cand.opportuniteId);
+  oppFollowCommit('Candidature marquée perdue');
+}
+function followReopen(candId) {
+  const cand = S.candidatures.find(c => c.id === candId);
+  if (!cand) return;
+  cand.status = 'en_attente';
+  recomputeOpportuniteStatus(cand.opportuniteId);
+  oppFollowCommit('Candidature remise en attente');
+}
+function followSetOppStatus(status) {
+  const opp = followOpp();
+  if (!opp) return;
+  opp.status = status;
+  oppFollowCommit(status === 'abandonne' ? 'Opportunité marquée perdue' : 'Opportunité rouverte');
+}
+function followEditNeed() {
+  const opp = followOpp();
+  if (!opp) return;
+  oppReturnToFollowId = opp.id;
+  closeSuiviDemande();
+  openOpportuniteModal(opp);
+}
+function followOpenPrestation(prestId) {
+  const prest = S.prestations.find(p => p.id === prestId);
+  if (!prest) return;
+  closeSuiviDemande();
+  openSuiviDemande(prest, null);
 }
 
-function markCandidatureWonInModal(candId) {
-  const cand = modalCandidatures.find(c => c.id === candId);
-  if (!cand || !cand.consultantId) return;
-  const oppId = commitOpportuniteFromForm();
-  if (oppId === null) return;
-  // L'opportunité peut être éditée seule (création, pas encore de mission) ou depuis "Suivre
-  // la demande" (édition) — dans ce 2e cas c'est cet overlay qu'il faut fermer, pas
-  // opportunite-overlay dont la classe .open a déjà été retirée par openSuiviDemande().
-  if (document.getElementById('opportunite-modal-box').classList.contains('suivi-demande-embedded')) closeSuiviDemande();
-  else closeModal('opportunite-overlay');
+// Gagnée : ouvre la fiche Prestation pré-remplie depuis l'opportunité ; la candidature passe à
+// « gagnée » à l'enregistrement de la prestation (modalWonCandidatureId, commitPrestationFromForm()).
+function followMarkWon(candId) {
+  const cand = S.candidatures.find(c => c.id === candId);
+  const opp  = followOpp();
+  if (!cand || !cand.consultantId || !opp) return;
+  closeSuiviDemande();
   render();
-  const opp = S.opportunites.find(o => o.id === oppId);
   // Ordre important : modalWonCandidatureId doit être fixé APRÈS l'appel à openPrestModal,
   // qui le remet lui-même à null en entrée (voir openPrestModal) pour tout autre usage de la modale.
   openPrestModal(null, cand.consultantId);
@@ -3928,12 +4111,11 @@ function markCandidatureWonInModal(candId) {
   // f-opportunite-id vient d'être renseigné : on relance le verrouillage (openPrestModal() l'a
   // déjà fait, mais avant que cet id ne soit connu — il voyait encore une création "directe").
   updateLockedSections();
-  // Les préremplissages ci-dessus (dates, TJM...) arrivent après le updateBadges() déjà
-  // exécuté en fin d'openPrestModal() — on le relance pour que statut/marge/TJM actuel
-  // reflètent bien ces valeurs dès l'ouverture, pas seulement après une saisie manuelle.
+  // Les préremplissages ci-dessus arrivent après le updateBadges() d'openPrestModal() : relancé
+  // pour que statut/marge/TJM reflètent ces valeurs dès l'ouverture.
   updateBadges();
-  // Idem pour l'instantané anti-perte de données (cancelPrestModal()) : capturé une 2e fois
-  // ici, sinon les préremplissages ci-dessus seraient vus comme une modification de l'utilisateur.
+  // Instantané anti-perte (cancelPrestModal()) recapturé : sinon les préremplissages seraient vus
+  // comme une modification de l'utilisateur.
   prestModalSnapshot = prestFormState();
 }
 
@@ -4068,8 +4250,9 @@ function savePrestationReglages() {
 //   Jamais d'embedding de formulaire (impossible pour N consultants à la fois) : "Modifier" sur
 //   un consultant ou "Réglages de la prestation" ferment cette vue et ouvrent une modale
 //   standalone, qui y revient automatiquement en sortie (returnToSuiviDemande()).
-// - Mode LEGACY (prest non résolu, opportunité pas encore gagnée) : comportement d'origine,
-//   inchangé — #opportunite-modal-box réparentée dans cet overlay le temps de l'édition.
+// - Mode OPPORTUNITÉ (prest non résolu, opportunité pas encore gagnée, ou « Voir l'opportunité
+//   d'origine ») : écran de suivi en 2 colonnes, en lecture (renderOppFollow(), refonte du
+//   2026-12-10, decisions/refonte-modale-opportunite/). Plus de formulaire embarqué.
 let suiviDemandeGroupEntity = null; // {client, clientService} | null — entité affichée en mode groupé
 
 function openSuiviDemande(prest, opp) {
@@ -4093,46 +4276,34 @@ function openSuiviDemande(prest, opp) {
   openSuiviDemandeLegacy(opp, trigger);
 }
 
-// Mode legacy — comportement d'origine, inchangé. Extrait à part (plutôt que resté en ligne
-// dans openSuiviDemande()) pour pouvoir être appelé directement sur une opportunité déjà gagnée
-// — ex: bouton "Voir l'opportunité d'origine" depuis la liste micro du mode groupé
-// (renderSuiviDemandeGroupStaffing()) — sans passer par la résolution opp→prest ci-dessus, qui
-// renverrait sinon systématiquement vers le mode groupé pour une opportunité déjà gagnée.
+// Mode opportunité. Extrait à part (plutôt que resté en ligne dans openSuiviDemande()) pour
+// pouvoir être appelé directement sur une opportunité déjà gagnée — ex: bouton "Voir
+// l'opportunité d'origine" depuis le mode groupé — sans passer par la résolution opp→prest
+// ci-dessus, qui renverrait sinon systématiquement vers le mode groupé.
 function openSuiviDemandeLegacy(opp, trigger) {
   trigger = trigger || document.activeElement;
-  if (opp) openOpportuniteModal(opp);
   document.getElementById('prest-overlay').classList.remove('open');
   document.getElementById('opportunite-overlay').classList.remove('open');
 
-  document.getElementById('sd-entity-header').style.display   = 'none';
-  document.getElementById('sd-charts').style.display          = 'none';
-  document.getElementById('sd-entity-actions').style.display  = 'none';
-  document.getElementById('sd-staffing-section').style.display = 'none';
+  // Tout le contenu du mode groupé est masqué : l'écran opportunité est autonome (#sd-opp-follow)
+  ['sd-entity-header', 'sd-charts', 'sd-entity-actions', 'sd-staffing-section',
+   'sd-kpis-title', 'sd-kpis', 'sd-timeline-title', 'sd-timeline']
+    .forEach(id => { document.getElementById(id).style.display = 'none'; });
   document.getElementById('sd-opp-links').innerHTML = '';
-
-  const oppSlot    = document.getElementById('sd-opp-slot');
-  const oppSection = document.getElementById('sd-opp-section');
-  oppSlot.innerHTML = '';
-  if (opp) {
-    const box = document.getElementById('opportunite-modal-box');
-    box.classList.add('suivi-demande-embedded');
-    oppSlot.appendChild(box);
-    oppSection.style.display = '';
-  } else {
-    oppSection.style.display = 'none';
-  }
 
   suiviDemandePrest = null;
   suiviDemandeOpp   = opp || null;
   suiviDemandeGroupEntity = null;
-  renderSuiviDemandeKpis(null, suiviDemandeOpp);
-  renderSuiviDemandeTimeline(null, suiviDemandeOpp);
-  setSuiviDemandeFooterMode('legacy');
+  oppFollowForm = null;
+  document.getElementById('sd-opp-follow').hidden = false;
+  renderOppFollow();
+  // Seul « Fermer » : chaque action du suivi est déjà enregistrée, rien à valider en bas
+  setSuiviDemandeFooterMode('group');
 
-  // Même contenu que la modale "Ajouter une opportunité" standalone (même boîte embarquée telle
-  // quelle) : même largeur (900px), pas de plein écran — réservé au mode groupé, seul à avoir une
-  // densité qui le justifie (2026-10-19).
-  document.getElementById('suivi-demande-box').classList.remove('overlay-fullscreen');
+  // Largeur élargie (2 colonnes), sans plein écran — réservé au mode groupé
+  const box = document.getElementById('suivi-demande-box');
+  box.classList.remove('overlay-fullscreen');
+  box.classList.add('sd-opp-mode');
   document.getElementById('suivi-demande-overlay').classList.add('open');
   openModalA11y('suivi-demande-overlay');
   modalTrigger = trigger;
@@ -4159,7 +4330,12 @@ function openSuiviDemandeGroup(prest, trigger) {
   document.getElementById('sd-charts').style.display          = '';
   document.getElementById('sd-entity-actions').style.display  = 'flex';
   document.getElementById('sd-staffing-section').style.display = '';
-  document.getElementById('sd-opp-section').style.display     = 'none';
+  // Remet en place ce que le mode opportunité masque (même overlay, voir openSuiviDemandeLegacy())
+  ['sd-kpis-title', 'sd-kpis', 'sd-timeline-title', 'sd-timeline']
+    .forEach(id => { document.getElementById(id).style.display = ''; });
+  document.getElementById('sd-opp-follow').hidden = true;
+  document.getElementById('suivi-demande-box').classList.remove('sd-opp-mode');
+  document.getElementById('suivi-demande-title').textContent = 'Suivre la demande';
 
   renderSuiviDemandeGroupKpis(prests);
   renderSuiviDemandeGroupCharts(prests);
@@ -4583,17 +4759,12 @@ function renderSuiviDemandeGroupTimeline(prests) {
   el.innerHTML = `<div class="sd-timeline-lanes">${[...staffedLanes, ...perduLanes].map(l => l.html).join('')}</div>`;
 }
 
-// Restitue #opportunite-modal-box à son overlay d'origine avant de masquer "Suivre la demande"
-// (mode legacy uniquement — #prest-modal-box n'est plus jamais embarquée, voir mode groupé plus
-// haut) — indispensable pour que la prochaine modale de création (Nouvelle opportunité)
-// retrouve sa boîte à sa place habituelle. Appelée sur tous les chemins de sortie (Annuler,
-// Échap, clic hors modale, Enregistrer, Supprimer).
+// Appelée sur tous les chemins de sortie (Fermer, Échap, clic hors modale, Supprimer, Gagnée,
+// Modifier le besoin). Plus aucune modale n'est embarquée : rien à restituer.
 function closeSuiviDemande() {
-  const oppBox = document.getElementById('opportunite-modal-box');
-  oppBox.classList.remove('suivi-demande-embedded');
-  document.getElementById('opportunite-overlay').appendChild(oppBox);
   suiviDemandePrest = null;
   suiviDemandeOpp   = null;
+  oppFollowForm     = null;
   closeModal('suivi-demande-overlay');
 }
 
@@ -4605,16 +4776,16 @@ function closeSuiviDemande() {
 // mode groupé (viewOriginOpportunite()) — y revient alors automatiquement, pour la continuité
 // Modifier/Réglages/Voir l'opportunité partout pareil.
 function cancelSuiviDemande() {
+  // Le suivi d'opportunité enregistre chaque action immédiatement : seul un formulaire
+  // Prestation embarqué (cas historique, plus utilisé) pourrait porter une saisie en attente.
   const prestDirty = suiviDemandePrest && prestFormState() !== prestModalSnapshot;
-  const oppDirty    = suiviDemandeOpp   && oppFormState()   !== oppModalSnapshot;
-  if ((prestDirty || oppDirty) && !confirm('Des modifications non enregistrées seront perdues. Annuler quand même ?')) return;
+  if (prestDirty && !confirm('Des modifications non enregistrées seront perdues. Annuler quand même ?')) return;
   closeSuiviDemande();
   returnToSuiviDemande();
 }
 
 function saveSuiviDemande() {
   if (suiviDemandePrest && commitPrestationFromForm() === null) return;
-  if (suiviDemandeOpp   && commitOpportuniteFromForm() === null) return;
   closeSuiviDemande();
   render();
   returnToSuiviDemande();
@@ -5041,7 +5212,9 @@ function renderSuiviDemandeTimeline(prest, opp) {
 }
 
 function refreshSuiviDemandeIfOpen() {
-  if (document.getElementById('suivi-demande-overlay').classList.contains('open')) {
+  if (!document.getElementById('suivi-demande-overlay').classList.contains('open')) return;
+  if (suiviDemandeOpp && !suiviDemandePrest) { renderOppFollow(); return; }
+  {
     renderSuiviDemandeKpis(suiviDemandePrest, suiviDemandeOpp);
     renderSuiviDemandeTimeline(suiviDemandePrest, suiviDemandeOpp);
   }

@@ -7,6 +7,13 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
   outline: var(--focus-ring-width) solid var(--primary); outline-offset: var(--focus-ring-offset);
 }
 
+/* Texte lu par les lecteurs d'écran mais invisible à l'écran (ex : « Supprimer l'envoi du
+   10/12 » là où l'écran n'affiche que « Supprimer »). */
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
 /* Lien d'évitement (ds-softeam-structure §8.5) : hors écran, apparaît au focus clavier. */
 .skip-link {
   position: absolute; top: -100%; left: var(--spacing-lg); z-index: 300;
